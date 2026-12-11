@@ -2,6 +2,7 @@ const form = document.getElementById("qa-form");
 const fileInput = document.getElementById("pdf-file");
 const dropZone = document.getElementById("drop-zone");
 const fileNameDisplay = document.getElementById("file-name");
+const fileMetaDisplay = document.getElementById("file-meta");
 const questionInput = document.getElementById("question-input");
 const submitBtn = document.getElementById("submit-btn");
 const loadingBox = document.getElementById("loading");
@@ -9,15 +10,23 @@ const errorBox = document.getElementById("error-box");
 const resultBox = document.getElementById("result-box");
 const answerText = document.getElementById("answer-text");
 const copyBtn = document.getElementById("copy-btn");
+const chips = document.querySelectorAll(".chip");
 
-// არჩეული ფაილის სახელის ჩვენება
+let rawAnswer = "";
+
+function updateSelectedFile(file) {
+    const sizeKB = (file.size / 1024).toFixed(0);
+    fileNameDisplay.textContent = file.name;
+    fileMetaDisplay.textContent = `მზადაა ანალიზისთვის (${sizeKB} KB)`;
+    dropZone.classList.add("has-file");
+}
+
 fileInput.addEventListener("change", () => {
     if (fileInput.files.length > 0) {
-        fileNameDisplay.textContent = `Selected: ${fileInput.files[0].name}`;
+        updateSelectedFile(fileInput.files[0]);
     }
 });
 
-// Drag & Drop მხარდაჭერა
 dropZone.addEventListener("dragover", (e) => {
     e.preventDefault();
     dropZone.classList.add("dragover");
@@ -32,11 +41,27 @@ dropZone.addEventListener("drop", (e) => {
     dropZone.classList.remove("dragover");
     if (e.dataTransfer.files.length > 0) {
         fileInput.files = e.dataTransfer.files;
-        fileNameDisplay.textContent = `Selected: ${fileInput.files[0].name}`;
+        updateSelectedFile(fileInput.files[0]);
     }
 });
 
-// ფორმის გაგზავნა FastAPI-ს /ask-pdf მისამართზე
+// სწრაფი კითხვის ღილაკები
+chips.forEach((chip) => {
+    chip.addEventListener("click", () => {
+        questionInput.value = chip.dataset.prompt;
+        questionInput.focus();
+    });
+});
+
+// ფიფქების (**bold**) სუფთა გამუქებად გადაქცევა
+function formatAnswer(text) {
+    const escaped = text
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;");
+    return escaped.replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>");
+}
+
 form.addEventListener("submit", async (e) => {
     e.preventDefault();
 
@@ -44,7 +69,7 @@ form.addEventListener("submit", async (e) => {
     const question = questionInput.value.trim();
 
     if (!file || !question) {
-        showError("Please select a PDF file and enter your question.");
+        showError("გთხოვ, აირჩიე PDF ფაილი და ჩაწერე კითხვა.");
         return;
     }
 
@@ -66,10 +91,11 @@ form.addEventListener("submit", async (e) => {
         const data = await response.json();
 
         if (!response.ok) {
-            throw new Error(data.detail || "Something went wrong.");
+            throw new Error(data.detail || "დაფიქსირდა შეცდომა.");
         }
 
-        answerText.textContent = data.answer;
+        rawAnswer = data.answer;
+        answerText.innerHTML = formatAnswer(rawAnswer);
         resultBox.classList.remove("hidden");
     } catch (err) {
         showError(err.message);
@@ -79,12 +105,12 @@ form.addEventListener("submit", async (e) => {
     }
 });
 
-// პასუხის დაკოპირების ღილაკი
 copyBtn.addEventListener("click", async () => {
-    await navigator.clipboard.writeText(answerText.textContent);
-    copyBtn.textContent = "Copied!";
+    const cleanText = rawAnswer.replace(/\*\*/g, "");
+    await navigator.clipboard.writeText(cleanText);
+    copyBtn.textContent = "დაკოპირდა ✓";
     setTimeout(() => {
-        copyBtn.textContent = "Copy";
+        copyBtn.textContent = "კოპირება";
     }, 2000);
 });
 
