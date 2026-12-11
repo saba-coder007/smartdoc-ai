@@ -1,98 +1,85 @@
-# 📄 SmartDoc AI — Intelligent PDF Q&A Assistant
+# SmartDoc AI
 
-A full-stack AI-powered web application that allows users to upload PDF documents and ask questions in **Georgian** or **English**, receiving accurate, context-grounded answers powered by Google Gemini AI.
+A web app for uploading PDF documents and asking questions about their contents in **English** or **Georgian**. Built with FastAPI on the backend, Google's Gemini API for Q&A, and a lightweight vanilla HTML/CSS/JS frontend.
 
----
+## How It Works
 
-## ✨ Key Features
+- **In-memory PDF parsing:** Uses `pypdf` and `io.BytesIO` to read multi-page PDFs directly in memory without saving temporary files to disk.
+- **Document-only answers:** Sends the extracted text and your question to `gemini-3.5-flash-lite` with instructions to stick strictly to the PDF's contents rather than guessing from outside knowledge.
+- **English & Georgian support:** Handles documents and questions in both languages.
+- **No-framework frontend:** Drag-and-drop file upload, loading states, and one-click answer copying built in plain HTML, CSS, and JavaScript.
+- **API docs out of the box:** Exposes clean REST endpoints with interactive Swagger documentation at `/docs`.
 
-- **In-Memory PDF Text Extraction:** Parses multi-page PDF documents directly in RAM using `pypdf` and `io.BytesIO` without cluttering server storage.
-- **Context-Grounded AI Q&A:** Integrates Google's `gemini-3.5-flash-lite` model with strict prompt grounding so answers rely solely on the uploaded document.
-- **Bilingual Document Analysis:** Supports uploading and querying documents in both Georgian and English.
-- **Clean, Responsive Web Interface:** Built with Vanilla HTML, CSS, and JavaScript featuring Drag & Drop file upload, real-time loading indicators, clear error states, and one-click answer copying.
-- **RESTful API & Interactive Docs:** Exposes structured endpoints with automatic OpenAPI/Swagger documentation available at `/docs`.
-- **Secure Configuration:** Manages sensitive API keys via `.env` environment variables excluded from version control.
-
----
-
-## 🛠️ Tech Stack
+## Tech Stack
 
 - **Backend:** Python, FastAPI, Uvicorn, `pypdf`, `python-dotenv`
-- **AI Integration:** Google GenAI SDK (`gemini-3.5-flash-lite`)
-- **Frontend:** HTML5, CSS3, Vanilla JavaScript (`Fetch API`, `FormData`)
+- **AI:** Google GenAI SDK (`gemini-3.5-flash-lite`)
+- **Frontend:** HTML5, CSS3, Vanilla JavaScript
 
----
-
-## 📁 Project Structure
+## Project Structure
 
 ```text
 smartdoc-ai/
 ├── backend/
-│   ├── main.py             
-│   └── requirements.txt     
+│   ├── main.py              # FastAPI routes, PDF extraction & Gemini logic
+│   └── requirements.txt     # Python dependencies
 ├── frontend/
-│   ├── index.html           
-│   ├── style.css            
-│   └── script.js            
-├── .gitignore             
-└── README.md                
+│   ├── index.html           # Main UI
+│   ├── style.css            # Styling and layout
+│   └── script.js            # Drag-and-drop & API requests
+├── .gitignore
+└── README.md
 ```
 
----
+## Running Locally
 
-## 🔌 API Endpoints
+1. **Clone the repo**
+   ```bash
+   git clone [https://github.com/saba-coder007/smartdoc-ai.git](https://github.com/saba-coder007/smartdoc-ai.git)
+   cd smartdoc-ai
+   ```
 
-| Method | Endpoint | Description |
+2. **Create and activate a virtual environment**
+   ```bash
+   python -m venv .venv
+
+   # Windows (PowerShell)
+   .venv\Scripts\activate
+
+   # macOS / Linux
+   source .venv/bin/activate
+   ```
+
+3. **Install backend dependencies**
+   ```bash
+   cd backend
+   pip install -r requirements.txt
+   ```
+
+4. **Add your API key**
+   Create a `.env` file inside `backend/` and add your Gemini key:
+   ```env
+   GEMINI_API_KEY=your_gemini_api_key_here
+   ```
+
+5. **Start the server**
+   From inside `backend/`, run:
+   ```bash
+   uvicorn main:app --reload
+   ```
+
+## API Endpoints
+
+| Method | Endpoint | Purpose |
 | :--- | :--- | :--- |
-| `GET` | `/` | Serves the main web interface (`index.html`) |
-| `GET` | `/health` | Health check endpoint verifying server status |
-| `POST` | `/upload-pdf` | Extracts text preview and page count from an uploaded PDF |
-| `POST` | `/ask-pdf` | Accepts a PDF file and a question, returning a Gemini-generated answer |
-| `GET` | `/docs` | Interactive Swagger UI API documentation |
+| `GET` | `/` | Serves the web interface (`index.html`) |
+| `GET` | `/health` | Basic server health check |
+| `POST` | `/upload-pdf` | Returns page count and a text preview of an uploaded PDF |
+| `POST` | `/ask-pdf` | Takes a PDF and a question, returns an answer from Gemini |
+| `GET` | `/docs` | FastAPI interactive Swagger UI |
 
----
+## What's Next
 
-## 🚀 Local Setup & Installation
-
-### 1. Clone the Repository
-```bash
-git clone [https://github.com/saba-coder007/smartdoc-ai.git](https://github.com/saba-coder007/smartdoc-ai.git)
-cd smartdoc-ai
-```
-
-### 2. Create and Activate a Virtual Environment
-```bash
-python -m venv .venv
-
-# Windows (PowerShell):
-.venv\Scripts\activate
-
-# macOS / Linux:
-source .venv/bin/activate
-```
-
-### 3. Install Dependencies
-```bash
-cd backend
-pip install -r requirements.txt
-```
-
-### 4. Configure Environment Variables
-Create a `.env` file inside the `backend/` directory and add your Google Gemini API key:
-```env
-GEMINI_API_KEY=your_gemini_api_key_here
-```
-
-### 5. Run the Application
-From inside the `backend/` directory, start the Uvicorn server:
-```bash
-uvicorn main:app --reload
-```
-
----
-
-## 🗺️ Planned Improvements
-
-- Multi-turn conversational memory for follow-up questions on the same document
-- OCR support for scanned, image-based PDFs
-- Multi-document upload and cross-document comparison
+- Conversation memory for follow-up questions on the same document
+- OCR support for scanned, image-only PDFs
+- Multi-PDF uploads to compare information across files
