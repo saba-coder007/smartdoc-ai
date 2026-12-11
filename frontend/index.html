@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SmartDoc AI — PDF Q&A Assistant</title>
+    <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+    <main class="container">
+        <header class="header">
+            <span class="badge">Powered by FastAPI & Gemini AI</span>
+            <h1>SmartDoc AI</h1>
+            <p class="subtitle">Upload any PDF document and ask questions in Georgian or English.</p>
+        </header>
+
+        <section class="card">
+            <form id="qa-form">
+                <div class="upload-area" id="drop-zone">
+                    <input type="file" id="pdf-file" accept=".pdf" required hidden>
+                    <label for="pdf-file" class="upload-label">
+                        <span class="upload-icon">📄</span>
+                        <span id="file-name">Click to choose a PDF file or drag & drop here</span>
+                        <span class="upload-hint">Only .pdf files are supported</span>
+                    </label>
+                </div>
+
+                <div class="input-group">
+                    <label for="question-input">Your Question</label>
+                    <textarea
+                        id="question-input"
+                        rows="3"
+                        placeholder="მაგ: რამდენი სტუდენტი მონაწილეობს კვლევაში და რა არის მთავარი მიზანი?"
+                        required
+                    ></textarea>
+                </div>
+
+                <button type="submit" id="submit-btn" class="btn-primary">
+                    Ask SmartDoc AI
+                </button>
+            </form>
+
+            <div id="loading" class="status-box hidden">
+                <div class="spinner"></div>
+                <span>Analyzing document with Gemini AI...</span>
+            </div>
+
+            <div id="error-box" class="error-box hidden"></div>
+
+            <div id="result-box" class="result-box hidden">
+                <div class="result-header">
+                    <h2>AI Answer</h2>
+                    <button type="button" id="copy-btn" class="btn-secondary">Copy</button>
+                </div>
+                <p id="answer-text" class="answer-text"></p>
+            </div>
+        </section>
+    </main>
+
+    <script src="/static/script.js"></script>
+</body>
+</html>

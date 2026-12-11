@@ -1,24 +1,34 @@
 import io
 import os
+from pathlib import Path
 from dotenv import load_dotenv
 from fastapi import FastAPI, UploadFile, File, Form, HTTPException
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 from pypdf import PdfReader
 from google import genai
 
-# ვტვირთავთ საიდუმლო გასაღებს .env ფაილიდან
 load_dotenv()
 
 app = FastAPI(
     title="SmartDoc AI API",
     description="Backend API for document Q&A and task extraction",
-    version="0.3.0"
+    version="0.4.0"
 )
 
-# ვუკავშირდებით Gemini AI-ს ჩვენი გასაღებით
 client = genai.Client(api_key=os.getenv("GEMINI_API_KEY"))
+
+# ვპოულობთ frontend საქაღალდის ზუსტ მისამართს და ვუერთებთ სერვერს
+FRONTEND_DIR = Path(__file__).resolve().parent.parent / "frontend"
+app.mount("/static", StaticFiles(directory=FRONTEND_DIR), name="static")
 
 
 @app.get("/")
+def serve_frontend():
+    return FileResponse(FRONTEND_DIR / "index.html")
+
+
+@app.get("/health")
 def health_check():
     return {
         "status": "ok",
