@@ -1,87 +1,823 @@
 <!DOCTYPE html>
-<html lang="ka">
+<html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>SmartDoc — ესაუბრე შენს დოკუმენტს</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Georgian:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="/static/style.css">
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SmartDoc AI — Student Study Hub</title>
+
+  <!-- Tailwind CSS + Design Tokens -->
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">
+    globalThis.tailwind = globalThis.tailwind || {};
+    globalThis.tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            'cream': '#FAF8F5',
+            'warm-border': '#EAE4DC',
+            'terracotta': '#D96B43',
+            'amber': '#E8985E',
+            'charcoal': '#2B2623',
+            'warm-gray': '#6F665E',
+            'terracotta-tint': '#FFEDE8',
+            'terracotta-deep': '#A0401C',
+            'amber-tint': '#FFEDE4',
+            'neutral-tint': '#FCEEE4',
+            'light-primary': '#A0401C',
+            'light-on-primary': '#FFFFFF',
+            'light-primary-container': '#FFEDE8',
+            'light-on-primary-container': '#5C1900',
+            'light-secondary': '#8E4E1A',
+            'light-on-secondary': '#FFFFFF',
+            'light-surface': '#FFFFFF',
+            'light-on-surface': '#2B2623',
+            'light-surface-variant': '#FAF8F5',
+            'light-on-surface-variant': '#6F665E',
+            'light-outline': '#EAE4DC',
+            'light-error': '#BA1A1A',
+            'light-on-error': '#FFFFFF',
+          },
+          borderRadius: {
+            'sm': '8px',
+            'DEFAULT': '12px',
+            'md': '14px',
+            'lg': '16px',
+            'xl': '18px',
+            'full': '9999px',
+          },
+          spacing: {
+            'xs': '4px',
+            'sm': '8px',
+            'md': '12px',
+            'lg': '16px',
+            'xl': '20px',
+            '2xl': '24px',
+            '3xl': '32px',
+            '4xl': '48px',
+          },
+          fontFamily: {
+            'display': ['"Alata"', '"Noto Sans Georgian"', 'sans-serif'],
+            'headline': ['"Alata"', '"Noto Sans Georgian"', 'sans-serif'],
+            'title': ['"Instrument Sans"', '"Noto Sans Georgian"', 'sans-serif'],
+            'body': ['"Instrument Sans"', '"Noto Sans Georgian"', 'sans-serif'],
+            'label': ['"Instrument Sans"', '"Noto Sans Georgian"', 'sans-serif'],
+            'mono': ['"Red Hat Mono"', 'monospace'],
+          },
+          fontSize: {
+            'display-md': ['28px', { lineHeight: '36px', letterSpacing: '-0.25px', fontWeight: '400' }],
+            'headline-lg': ['22px', { lineHeight: '28px', letterSpacing: '-0.1px', fontWeight: '400' }],
+            'headline-md': ['18px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '600' }],
+            'title-md': ['15px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+            'body-lg': ['15px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+            'body-md': ['14px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '400' }],
+            'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
+            'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.1px', fontWeight: '500' }],
+            'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '500' }],
+            'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+          },
+        },
+      },
+    };
+  </script>
+
+  <!-- Google Fonts & Material Symbols -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Alata&family=Instrument+Sans:wght@400;500;600;700&family=Noto+Sans+Georgian:wght@400;500;600;700&family=Red+Hat+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:FILL,wght@0..1,400..600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/static/style.css" />
+  <style>
+    .material-symbols-outlined {
+      font-family: 'Material Symbols Outlined', sans-serif;
+      font-weight: normal;
+      font-style: normal;
+      line-height: 1;
+      letter-spacing: normal;
+      text-transform: none;
+      display: inline-block;
+      white-space: nowrap;
+      word-wrap: normal;
+      direction: ltr;
+      -webkit-font-smoothing: antialiased;
+      font-feature-settings: 'liga';
+      overflow: hidden;
+      width: 1em;
+      height: 1em;
+    }
+  </style>
 </head>
-<body>
-    <main class="container">
-        <header class="header">
-            <div class="logo-row">
-                <div class="logo-mark" aria-hidden="true">
-                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
-                        <polyline points="14 2 14 8 20 8"/>
-                        <line x1="16" y1="13" x2="8" y2="13"/>
-                        <line x1="16" y1="17" x2="8" y2="17"/>
-                    </svg>
-                </div>
-                <h1>SmartDoc</h1>
+
+<body class="bg-cream text-light-on-surface font-body antialiased">
+  <!-- Hidden Shared PDF File Input -->
+  <input id="pdf-file-input" type="file" accept="application/pdf,.pdf" aria-label="Upload PDF file" hidden />
+
+  <div class="min-h-screen flex flex-col lg:flex-row bg-cream">
+
+    <!-- =========================================================
+         DESKTOP LEFT SIDEBAR (280px fixed on >= 1024px)
+    ========================================================== -->
+    <aside class="hidden lg:flex lg:w-[280px] lg:shrink-0 bg-light-surface border-r border-warm-border flex-col justify-between p-xl gap-xl sticky top-0 h-screen overflow-y-auto" aria-label="Study navigation and source controls">
+      <div class="flex flex-col gap-xl">
+        <!-- Brand Logo -->
+        <div class="flex items-center gap-md px-xs">
+          <div class="w-10 h-10 rounded-md bg-terracotta-tint border border-warm-border flex items-center justify-center shrink-0">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path d="M4 6.5C4 5.12 5.12 4 6.5 4H11.5V19.5H6.5C5.12 19.5 4 18.38 4 17V6.5Z" stroke="#D96B43" stroke-width="1.8" stroke-linejoin="round"></path>
+              <path d="M20 6.5C20 5.12 18.88 4 17.5 4H12.5V19.5H17.5C18.88 19.5 20 18.38 20 17V6.5Z" stroke="#D96B43" stroke-width="1.8" stroke-linejoin="round"></path>
+              <path d="M17.5 2.5L18.1 4.1L19.7 4.7L18.1 5.3L17.5 6.9L16.9 5.3L15.3 4.7L16.9 4.1L17.5 2.5Z" fill="#E8985E"></path>
+            </svg>
+          </div>
+          <div class="flex flex-col">
+            <span class="font-headline text-headline-md text-charcoal leading-tight">SmartDoc AI</span>
+            <span data-i18n="brandSubtitle" class="font-label text-label-sm text-warm-gray">Student Study Hub</span>
+          </div>
+        </div>
+
+        <!-- Study Source Card -->
+        <div class="bg-cream border border-warm-border rounded-lg p-md flex flex-col gap-md" role="region" aria-label="Study source">
+          <div class="flex items-center justify-between gap-sm">
+            <span data-i18n="studySource" class="font-label text-label-md text-charcoal">Study Source</span>
+            <span data-i18n="optional" class="font-label text-label-sm text-warm-gray">Optional</span>
+          </div>
+
+          <!-- Active Document Pill -->
+          <div id="desktop-active-doc-pill" hidden class="flex items-center justify-between gap-xs bg-light-surface border border-warm-border rounded-md px-sm py-sm warm-card-shadow">
+            <button type="button" data-nav-target="uploader" class="flex items-center gap-xs min-w-0 text-left flex-1">
+              <span class="material-symbols-outlined text-terracotta text-label-lg shrink-0" aria-hidden="true">description</span>
+              <span data-active-doc-label class="font-label text-label-sm text-charcoal truncate"></span>
+            </button>
+            <button type="button" data-remove-doc aria-label="Remove active PDF" class="inline-flex items-center justify-center w-6 h-6 rounded-full text-warm-gray hover:bg-terracotta-tint hover:text-terracotta-deep transition-colors shrink-0">
+              <span class="material-symbols-outlined text-label-lg" aria-hidden="true">close</span>
+            </button>
+          </div>
+
+          <!-- Compact PDF Upload Button -->
+          <button type="button" data-trigger-upload class="w-full rounded-md border border-dashed border-warm-border bg-light-surface hover:bg-terracotta-tint hover:border-terracotta px-md py-sm flex items-center justify-center gap-sm transition-colors">
+            <span class="material-symbols-outlined text-terracotta text-title-md shrink-0" aria-hidden="true">upload_file</span>
+            <span data-i18n="uploadPdfOptional" class="font-label text-label-md text-warm-gray">Upload PDF (optional)</span>
+          </button>
+
+          <!-- Subject Focus Input -->
+          <label class="flex flex-col gap-xs">
+            <span data-i18n="subjectFocus" class="font-label text-label-sm text-warm-gray">Subject focus</span>
+            <span class="relative flex items-center">
+              <span class="material-symbols-outlined absolute left-md text-warm-gray text-label-lg pointer-events-none" aria-hidden="true">school</span>
+              <input id="desktop-subject-input" data-subject-input type="text" value="General Study / Any Subject" placeholder="General Study / Any Subject" class="w-full rounded-md border border-warm-border bg-light-surface pl-3xl pr-md py-sm font-body text-label-md text-charcoal placeholder:text-warm-gray focus:border-terracotta focus:ring-1 focus:ring-terracotta focus:outline-none" />
+            </span>
+          </label>
+        </div>
+
+        <!-- Desktop Navigation Menu (5 Views) -->
+        <nav class="flex flex-col gap-xs" aria-label="Study tools">
+          <button type="button" data-nav-target="chat" aria-current="page" class="desktop-nav-btn w-full text-left flex items-center gap-md px-md py-md rounded-md bg-terracotta-tint text-light-on-primary-container font-label text-label-lg transition-colors">
+            <span class="material-symbols-outlined text-terracotta-deep text-headline-md shrink-0" style="font-variation-settings: 'FILL' 1;" aria-hidden="true">forum</span>
+            <span data-i18n="navChat">Chat Tutor</span>
+          </button>
+
+          <button type="button" data-nav-target="quiz" class="desktop-nav-btn w-full text-left flex items-center gap-md px-md py-md rounded-md text-warm-gray hover:bg-cream hover:text-charcoal font-label text-label-lg transition-colors">
+            <span class="material-symbols-outlined text-warm-gray text-headline-md shrink-0" aria-hidden="true">quiz</span>
+            <span data-i18n="navQuiz">Practice Quiz</span>
+          </button>
+
+          <button type="button" data-nav-target="flashcards" class="desktop-nav-btn w-full text-left flex items-center gap-md px-md py-md rounded-md text-warm-gray hover:bg-cream hover:text-charcoal font-label text-label-lg transition-colors">
+            <span class="material-symbols-outlined text-warm-gray text-headline-md shrink-0" aria-hidden="true">style</span>
+            <span data-i18n="navFlashcards">Flashcards</span>
+          </button>
+
+          <button type="button" data-nav-target="techniques" class="desktop-nav-btn w-full text-left flex items-center gap-md px-md py-md rounded-md text-warm-gray hover:bg-cream hover:text-charcoal font-label text-label-lg transition-colors">
+            <span class="material-symbols-outlined text-warm-gray text-headline-md shrink-0" aria-hidden="true">psychology</span>
+            <span class="flex flex-col">
+              <span data-i18n="navTechniques">Study Techniques</span>
+              <span class="font-label text-label-sm text-warm-gray">Feynman, Socratic, ELI5, Summary</span>
+            </span>
+          </button>
+
+          <button type="button" data-nav-target="uploader" class="desktop-nav-btn w-full text-left flex items-center gap-md px-md py-md rounded-md text-warm-gray hover:bg-cream hover:text-charcoal font-label text-label-lg transition-colors">
+            <span class="material-symbols-outlined text-warm-gray text-headline-md shrink-0" aria-hidden="true">folder_open</span>
+            <span data-i18n="navUploader">Document Uploader</span>
+          </button>
+        </nav>
+
+        <!-- Saved Chats History -->
+        <div class="pt-md border-t border-warm-border flex flex-col gap-sm">
+          <div class="flex items-center justify-between gap-sm px-xs">
+            <span data-i18n="recentChats" class="font-label text-label-md text-charcoal">Recent Chats</span>
+            <button type="button" data-new-chat class="inline-flex items-center gap-xs px-sm py-xs rounded-sm bg-terracotta-tint text-light-on-primary-container hover:bg-amber-tint font-label text-label-sm transition-colors">
+              <span class="material-symbols-outlined text-label-md" aria-hidden="true">add</span>
+              <span data-i18n="newChat">New</span>
+            </button>
+          </div>
+          <div id="desktop-chat-list" class="flex flex-col gap-xs max-h-56 overflow-y-auto"></div>
+        </div>
+      </div>
+
+      <!-- Bottom Attribution Badge -->
+      <div class="pt-md border-t border-warm-border flex items-center justify-center">
+        <span class="inline-flex items-center gap-xs px-md py-xs rounded-full bg-cream border border-warm-border text-warm-gray font-label text-label-sm">
+          <span class="material-symbols-outlined text-amber text-label-lg shrink-0" style="font-variation-settings: 'FILL' 1;" aria-hidden="true">auto_awesome</span>
+          <span>Powered by Gemini AI</span>
+        </span>
+      </div>
+    </aside>
+
+    <!-- =========================================================
+         MAIN WORKSPACE COLUMN
+    ========================================================== -->
+    <div class="flex-1 flex flex-col min-w-0 min-h-screen bg-cream">
+
+      <!-- DESKTOP TOP HEADER BAR -->
+      <header class="hidden lg:flex sticky top-0 z-20 bg-cream/95 backdrop-blur border-b border-warm-border px-2xl py-md flex-wrap items-center justify-between gap-md">
+        <!-- Left: Mode Badge + GE/EN Toggle -->
+        <div class="flex items-center gap-md">
+          <span role="status" class="inline-flex items-center gap-sm px-md py-xs rounded-full bg-terracotta-tint border border-warm-border text-light-on-primary-container font-label text-label-md">
+            <span class="w-2 h-2 rounded-full bg-terracotta" aria-hidden="true"></span>
+            <span data-mode-badge-text>Open Subject Mode</span>
+          </span>
+
+          <div class="inline-flex items-center rounded-full bg-light-surface border border-warm-border p-xs" role="group" aria-label="Language toggle">
+            <button type="button" data-lang-btn="GE" class="px-sm py-xs rounded-full font-label text-label-sm text-warm-gray hover:text-charcoal transition-colors">GE</button>
+            <button type="button" data-lang-btn="EN" class="px-sm py-xs rounded-full font-label text-label-sm bg-terracotta-tint text-light-on-primary-container transition-colors">EN</button>
+          </div>
+        </div>
+
+        <!-- Right: New Chat + Sign in with Google -->
+        <div class="flex items-center gap-md">
+          <button type="button" data-clear-chat class="inline-flex items-center gap-xs px-md py-sm rounded-md text-warm-gray hover:bg-neutral-tint hover:text-charcoal font-label text-label-md transition-colors">
+            <span class="material-symbols-outlined text-label-lg shrink-0" aria-hidden="true">edit_square</span>
+            <span data-i18n="clearChat">New Chat</span>
+          </button>
+
+          <!-- Google Auth Slot (Desktop) -->
+          <div id="google-auth-desktop">
+            <button type="button" id="google-signin-btn-desktop" class="inline-flex items-center gap-sm px-lg py-sm rounded-md bg-light-surface border border-warm-border text-charcoal hover:bg-neutral-tint font-label text-label-md warm-card-shadow transition-colors">
+              <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true">
+                <path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z"></path>
+                <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24Z"></path>
+                <path fill="#FBBC05" d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14Z"></path>
+                <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96Z"></path>
+              </svg>
+              <span data-i18n="signInGoogle">Sign in with Google</span>
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <!-- MOBILE TOP HEADER BAR -->
+      <header class="flex lg:hidden sticky top-0 z-30 bg-light-surface border-b border-warm-border px-lg py-sm items-center justify-between gap-sm">
+        <div class="flex items-center gap-sm min-w-0">
+          <button id="mobile-menu-btn" type="button" aria-label="Toggle study source drawer" aria-expanded="false" class="inline-flex items-center justify-center w-9 h-9 rounded-md border border-warm-border bg-cream text-charcoal shrink-0">
+            <span class="material-symbols-outlined text-headline-md" aria-hidden="true">menu</span>
+          </button>
+          <div class="flex items-center gap-sm min-w-0">
+            <div class="w-8 h-8 rounded-sm bg-terracotta-tint border border-warm-border flex items-center justify-center shrink-0">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <path d="M4 6.5C4 5.12 5.12 4 6.5 4H11.5V19.5H6.5C5.12 19.5 4 18.38 4 17V6.5Z" stroke="#D96B43" stroke-width="1.8" stroke-linejoin="round"></path>
+                <path d="M20 6.5C20 5.12 18.88 4 17.5 4H12.5V19.5H17.5C18.88 19.5 20 18.38 20 17V6.5Z" stroke="#D96B43" stroke-width="1.8" stroke-linejoin="round"></path>
+                <path d="M17.5 2.5L18.1 4.1L19.7 4.7L18.1 5.3L17.5 6.9L16.9 5.3L15.3 4.7L16.9 4.1L17.5 2.5Z" fill="#E8985E"></path>
+              </svg>
             </div>
-            <p class="subtitle">ატვირთე PDF დოკუმენტი და დაუსვი ნებისმიერი კითხვა ქართულად ან ინგლისურად.</p>
-        </header>
+            <span class="font-headline text-label-lg text-charcoal whitespace-nowrap">SmartDoc AI</span>
+          </div>
+        </div>
 
-        <section class="card">
-            <form id="qa-form">
-                <div class="upload-area" id="drop-zone">
-                    <input type="file" id="pdf-file" accept=".pdf" required hidden>
-                    <label for="pdf-file" class="upload-label">
-                        <div class="upload-icon-wrap" aria-hidden="true">
-                            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
-                                <polyline points="17 8 12 3 7 8"/>
-                                <line x1="12" y1="3" x2="12" y2="15"/>
-                            </svg>
-                        </div>
-                        <span id="file-name" class="file-title">აირჩიე PDF ფაილი ან ჩააგდე აქ</span>
-                        <span id="file-meta" class="upload-hint">მხარდაჭერილია მხოლოდ .pdf ფორმატი</span>
-                    </label>
+        <div class="flex items-center gap-xs shrink-0">
+          <div class="inline-flex items-center rounded-full bg-cream border border-warm-border p-xs" role="group" aria-label="Language toggle">
+            <button type="button" data-lang-btn="GE" class="px-sm py-xs rounded-full font-label text-label-sm text-warm-gray">GE</button>
+            <button type="button" data-lang-btn="EN" class="px-sm py-xs rounded-full font-label text-label-sm bg-terracotta-tint text-light-on-primary-container">EN</button>
+          </div>
+
+          <!-- Google Auth Slot (Mobile) -->
+          <div id="google-auth-mobile">
+            <button type="button" id="google-signin-btn-mobile" aria-label="Sign in with Google" class="inline-flex items-center gap-xs px-sm py-xs rounded-md bg-light-surface border border-warm-border text-charcoal font-label text-label-sm warm-card-shadow">
+              <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true">
+                <path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z"></path>
+                <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24Z"></path>
+                <path fill="#FBBC05" d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14Z"></path>
+                <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96Z"></path>
+              </svg>
+              <span data-i18n="signInShort">Sign in</span>
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <!-- MOBILE COLLAPSIBLE STUDY SOURCE & CHATS DRAWER -->
+      <div id="mobile-source-drawer" class="lg:hidden bg-light-surface border-b border-warm-border p-lg flex flex-col gap-md warm-drawer-shadow" hidden role="region" aria-label="Study source drawer">
+        <div class="flex items-center justify-between gap-sm">
+          <span data-i18n="studySource" class="font-label text-label-md text-charcoal">Study Source</span>
+          <span class="font-label text-label-sm text-warm-gray">Powered by Gemini AI</span>
+        </div>
+
+        <div id="mobile-active-doc-pill" hidden class="flex items-center justify-between gap-xs bg-cream border border-warm-border rounded-md px-sm py-sm">
+          <div class="flex items-center gap-xs min-w-0">
+            <span class="material-symbols-outlined text-terracotta text-label-lg shrink-0" aria-hidden="true">description</span>
+            <span data-active-doc-label class="font-label text-label-sm text-charcoal truncate"></span>
+          </div>
+          <button type="button" data-remove-doc aria-label="Remove active PDF" class="w-6 h-6 rounded-full text-warm-gray hover:bg-terracotta-tint hover:text-terracotta-deep flex items-center justify-center shrink-0">
+            <span class="material-symbols-outlined text-label-lg" aria-hidden="true">close</span>
+          </button>
+        </div>
+
+        <div class="grid grid-cols-2 gap-sm">
+          <button type="button" data-trigger-upload class="rounded-md border border-dashed border-warm-border bg-cream px-md py-sm flex items-center justify-center gap-xs text-warm-gray">
+            <span class="material-symbols-outlined text-terracotta text-title-md shrink-0" aria-hidden="true">upload_file</span>
+            <span data-i18n="uploadPdfShort" class="font-label text-label-sm">Upload PDF</span>
+          </button>
+          <button type="button" data-nav-target="uploader" class="rounded-md border border-warm-border bg-cream px-md py-sm flex items-center justify-center gap-xs text-charcoal">
+            <span class="material-symbols-outlined text-terracotta text-title-md shrink-0" aria-hidden="true">folder_open</span>
+            <span data-i18n="manageDocs" class="font-label text-label-sm">Manage Docs</span>
+          </button>
+        </div>
+
+        <input id="mobile-subject-input" data-subject-input type="text" value="General Study / Any Subject" aria-label="Subject focus" class="w-full rounded-md border border-warm-border bg-cream px-md py-sm font-body text-label-md text-charcoal focus:border-terracotta focus:ring-1 focus:ring-terracotta focus:outline-none" />
+
+        <!-- Mobile Saved Chats -->
+        <div class="pt-sm border-t border-warm-border flex flex-col gap-xs">
+          <div class="flex items-center justify-between gap-sm">
+            <span data-i18n="recentChats" class="font-label text-label-sm text-charcoal">Recent Chats</span>
+            <button type="button" data-new-chat class="inline-flex items-center gap-xs px-sm py-xs rounded-sm bg-terracotta-tint text-light-on-primary-container font-label text-label-sm">
+              <span class="material-symbols-outlined text-label-md" aria-hidden="true">add</span>
+              <span data-i18n="newChat">New</span>
+            </button>
+          </div>
+          <div id="mobile-chat-list" class="flex flex-col gap-xs max-h-40 overflow-y-auto"></div>
+        </div>
+      </div>
+
+      <!-- MOBILE MODE & NEW CHAT STRIP -->
+      <div class="flex lg:hidden bg-cream border-b border-warm-border px-lg py-sm items-center justify-between gap-sm">
+        <span class="inline-flex items-center gap-xs px-md py-xs rounded-full bg-terracotta-tint border border-warm-border text-light-on-primary-container font-label text-label-sm">
+          <span class="w-2 h-2 rounded-full bg-terracotta" aria-hidden="true"></span>
+          <span data-mode-badge-text>Open Subject Mode</span>
+        </span>
+
+        <button type="button" data-clear-chat class="inline-flex items-center gap-xs px-sm py-xs rounded-sm text-warm-gray hover:text-charcoal font-label text-label-sm">
+          <span class="material-symbols-outlined text-label-md shrink-0" aria-hidden="true">edit_square</span>
+          <span data-i18n="clearChat">New Chat</span>
+        </button>
+      </div>
+
+      <!-- =========================================================
+           VIEW 1: CHAT TUTOR
+      ========================================================== -->
+      <div id="view-chat" class="view-panel flex-1 flex flex-col">
+        <main class="flex-1 px-lg lg:px-2xl py-lg lg:py-2xl mobile-chat-pad lg:pb-3xl overflow-y-auto">
+          <div id="chat-thread" class="max-w-3xl mx-auto flex flex-col gap-lg lg:gap-2xl">
+
+            <!-- Welcome Tutor Card -->
+            <div class="bg-light-surface border border-warm-border rounded-xl p-lg lg:p-xl warm-card-shadow flex flex-col gap-md">
+              <div class="flex items-center justify-between gap-md">
+                <div class="flex items-center gap-sm">
+                  <div class="w-7 h-7 rounded-sm bg-terracotta-tint flex items-center justify-center shrink-0">
+                    <span class="material-symbols-outlined text-terracotta-deep text-title-md" aria-hidden="true">auto_stories</span>
+                  </div>
+                  <span class="font-title text-title-md text-charcoal">SmartDoc Tutor</span>
+                  <span class="hidden sm:inline font-mono text-mono-sm text-warm-gray">Ready to help</span>
                 </div>
+              </div>
 
-                <div class="input-group">
-                    <div class="label-row">
-                        <label for="question-input">შენი კითხვა</label>
-                        <div class="chips">
-                            <button type="button" class="chip" data-prompt="შეაჯამე ეს დოკუმენტი მოკლედ, 3-4 პუნქტად.">მოკლე შეჯამება</button>
-                            <button type="button" class="chip" data-prompt="რა არის ამ დოკუმენტის მთავარი მიზანი და შედეგი?">მთავარი მიზანი</button>
-                            <button type="button" class="chip" data-prompt="ამოიღე ძირითადი ციფრები და სტატისტიკა დოკუმენტიდან.">ძირითადი ციფრები</button>
-                        </div>
-                    </div>
-                    <textarea
-                        id="question-input"
-                        rows="3"
-                        placeholder="მაგ: რამდენი სტუდენტი მონაწილეობს კვლევაში და რა არის მთავარი მიგნება?"
-                        required
-                    ></textarea>
+              <div class="flex flex-col gap-sm text-charcoal max-w-prose">
+                <p class="font-body text-body-md text-charcoal text-pretty">
+                  Start a new conversation below. Each chat—and any uploaded PDF linked to it—is saved in <strong class="font-semibold">Recent Chats</strong> so you can switch between topics anytime.
+                </p>
+              </div>
+            </div>
+
+          </div>
+        </main>
+
+        <!-- Sticky Bottom Chat Composer -->
+        <footer class="fixed lg:sticky mobile-chat-composer inset-x-0 z-20 bg-cream border-t border-warm-border px-lg lg:px-2xl py-sm lg:py-lg">
+          <form id="chat-form" class="max-w-3xl mx-auto flex items-center gap-sm lg:gap-md bg-light-surface border border-warm-border rounded-xl p-xs lg:p-sm warm-card-shadow">
+            <input id="chat-input" type="text" placeholder="Ask anything about your subject or uploaded PDF..." aria-label="Ask anything about your subject or uploaded PDF" class="flex-1 border-0 bg-transparent px-md py-sm font-body text-body-md text-charcoal placeholder:text-warm-gray focus:ring-0 focus:outline-none" />
+            <button type="submit" id="chat-send-btn" class="inline-flex items-center justify-center gap-sm w-10 h-10 lg:w-auto lg:h-auto lg:px-xl lg:py-sm rounded-md bg-light-primary text-light-on-primary hover:bg-terracotta-deep font-label text-label-lg transition-colors shrink-0">
+              <span data-i18n="sendBtn" class="hidden lg:inline">Send</span>
+              <span class="material-symbols-outlined text-label-lg" aria-hidden="true">arrow_upward</span>
+            </button>
+          </form>
+        </footer>
+      </div>
+
+      <!-- =========================================================
+           VIEW 2: PRACTICE QUIZ
+      ========================================================== -->
+      <div id="view-quiz" class="view-panel flex-1" hidden>
+        <main class="flex-1 px-lg lg:px-2xl py-lg lg:py-2xl mobile-main-pad overflow-y-auto">
+          <div class="max-w-3xl mx-auto flex flex-col gap-lg lg:gap-2xl">
+
+            <!-- Quiz Generator Config Card -->
+            <section class="bg-light-surface border border-warm-border rounded-xl p-lg lg:p-xl warm-card-shadow flex flex-col gap-md lg:gap-lg" aria-labelledby="quiz-generator-heading">
+              <div class="flex flex-wrap items-start justify-between gap-md">
+                <div class="flex flex-col gap-xs">
+                  <h1 id="quiz-generator-heading" data-i18n="quizHeading" class="font-headline text-headline-md lg:text-headline-lg text-charcoal">
+                    Practice Quiz Generator
+                  </h1>
+                  <p data-i18n="quizSubtitle" class="font-body text-body-md text-warm-gray text-pretty">
+                    Build a custom self-check quiz from your active study source or open subject.
+                  </p>
                 </div>
-
-                <button type="submit" id="submit-btn" class="btn-primary">
-                    პასუხის მიღება
+                <button id="generate-quiz-btn" type="button" class="inline-flex items-center justify-center gap-sm px-lg lg:px-xl py-sm rounded-md bg-light-primary text-light-on-primary hover:bg-terracotta-deep font-label text-label-md lg:text-label-lg transition-colors shrink-0">
+                  <span class="material-symbols-outlined text-label-lg" aria-hidden="true">auto_awesome</span>
+                  <span data-i18n="generateQuiz">Generate Quiz</span>
                 </button>
-            </form>
+              </div>
 
-            <div id="loading" class="status-box hidden">
-                <div class="spinner"></div>
-                <span>ვკითხულობ დოკუმენტს და ვამზადებ პასუხს...</span>
-            </div>
-
-            <div id="error-box" class="error-box hidden"></div>
-
-            <div id="result-box" class="result-box hidden">
-                <div class="result-header">
-                    <span class="result-badge">პასუხი დოკუმენტიდან</span>
-                    <button type="button" id="copy-btn" class="btn-secondary">კოპირება</button>
+              <!-- Controls Grid -->
+              <div class="grid grid-cols-1 md:grid-cols-12 gap-md pt-md border-t border-warm-border">
+                <div class="md:col-span-3 flex flex-col gap-xs">
+                  <span data-i18n="questionsLabel" class="font-label text-label-sm text-warm-gray">Questions</span>
+                  <div class="inline-flex items-center rounded-md bg-cream border border-warm-border p-xs gap-xs" role="group" aria-label="Question count">
+                    <button type="button" data-quiz-count="5" class="quiz-count-btn flex-1 px-sm py-xs rounded-sm bg-light-surface border border-warm-border text-charcoal font-label text-label-md warm-card-shadow">5</button>
+                    <button type="button" data-quiz-count="10" class="quiz-count-btn flex-1 px-sm py-xs rounded-sm text-warm-gray hover:text-charcoal font-label text-label-md">10</button>
+                    <button type="button" data-quiz-count="15" class="quiz-count-btn flex-1 px-sm py-xs rounded-sm text-warm-gray hover:text-charcoal font-label text-label-md">15</button>
+                  </div>
                 </div>
-                <div id="answer-text" class="answer-text"></div>
-            </div>
-        </section>
-    </main>
 
-    <script src="/static/script.js"></script>
+                <div class="md:col-span-4 flex flex-col gap-xs">
+                  <span data-i18n="difficultyLabel" class="font-label text-label-sm text-warm-gray">Difficulty</span>
+                  <div class="inline-flex items-center rounded-md bg-cream border border-warm-border p-xs gap-xs" role="group" aria-label="Difficulty level">
+                    <button type="button" data-quiz-diff="Basic" class="quiz-diff-btn flex-1 px-sm py-xs rounded-sm text-warm-gray hover:text-charcoal font-label text-label-sm">Basic</button>
+                    <button type="button" data-quiz-diff="Medium" class="quiz-diff-btn flex-1 px-sm py-xs rounded-sm bg-light-surface border border-warm-border text-charcoal font-label text-label-sm warm-card-shadow">Medium</button>
+                    <button type="button" data-quiz-diff="Exam" class="quiz-diff-btn flex-1 px-sm py-xs rounded-sm text-warm-gray hover:text-charcoal font-label text-label-sm">Exam</button>
+                  </div>
+                </div>
+
+                <div class="md:col-span-5 flex flex-col gap-xs">
+                  <span data-i18n="formatLabel" class="font-label text-label-sm text-warm-gray">Format</span>
+                  <div class="inline-flex items-center rounded-md bg-cream border border-warm-border p-xs gap-xs" role="group" aria-label="Question format">
+                    <button type="button" data-quiz-format="MCQ" class="quiz-format-btn flex-1 px-md py-xs rounded-sm bg-light-surface border border-warm-border text-charcoal font-label text-label-sm warm-card-shadow">Multiple Choice</button>
+                    <button type="button" data-quiz-format="Mixed" class="quiz-format-btn flex-1 px-md py-xs rounded-sm text-warm-gray hover:text-charcoal font-label text-label-sm">Mixed</button>
+                  </div>
+                </div>
+              </div>
+            </section>
+
+            <!-- Active Quiz Progress Bar -->
+            <div class="flex items-center justify-between gap-md lg:gap-lg px-xs">
+              <div class="flex items-center gap-md flex-1">
+                <span id="question-progress-label" class="font-label text-label-sm lg:text-label-md text-charcoal tabular-nums shrink-0">
+                  Question 1 of 1
+                </span>
+                <div class="flex-1 h-2 rounded-full bg-warm-border overflow-hidden">
+                  <div id="question-progress-bar" class="h-full rounded-full bg-terracotta transition-all duration-200" style="width: 100%;"></div>
+                </div>
+              </div>
+              <span class="inline-flex items-center gap-xs px-md py-xs rounded-full bg-light-surface border border-warm-border text-charcoal font-label text-label-sm tabular-nums shrink-0">
+                <span class="material-symbols-outlined text-terracotta text-label-md" aria-hidden="true">check_circle</span>
+                <span id="quiz-score-label">Score: 0 / 0</span>
+              </span>
+            </div>
+
+            <!-- Active Question Card -->
+            <article class="bg-light-surface border border-warm-border rounded-xl p-lg lg:p-2xl warm-card-shadow flex flex-col gap-lg lg:gap-xl">
+              <div class="flex flex-wrap items-center justify-between gap-sm">
+                <span id="quiz-source-tag" class="font-mono text-mono-sm text-warm-gray bg-cream border border-warm-border rounded-sm px-sm py-xs">
+                  Sample Question
+                </span>
+                <span id="quiz-topic-tag" class="font-label text-label-sm text-warm-gray">
+                  MEDIUM
+                </span>
+              </div>
+
+              <h2 id="quiz-question-text" class="font-headline text-title-md lg:text-headline-md text-charcoal text-balance">
+                During oxidative phosphorylation, what directly drives ATP synthase to phosphorylate ADP into ATP?
+              </h2>
+
+              <!-- Answer Options -->
+              <div id="quiz-options" class="flex flex-col gap-sm lg:gap-md" role="radiogroup" aria-labelledby="quiz-question-text"></div>
+
+              <!-- Tutor Explanation Callout -->
+              <div id="quiz-explanation" class="rounded-md bg-cream border border-warm-border p-lg flex flex-col gap-xs" hidden>
+                <div class="flex items-center gap-sm">
+                  <span class="material-symbols-outlined text-terracotta-deep text-title-md" aria-hidden="true">lightbulb</span>
+                  <span id="quiz-explanation-title" class="font-title text-title-md text-charcoal">Explanation</span>
+                </div>
+                <p id="quiz-explanation-body" class="font-body text-body-md text-charcoal max-w-prose text-pretty"></p>
+              </div>
+
+              <!-- Action Footer -->
+              <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-md pt-md border-t border-warm-border">
+                <button id="skip-question-btn" type="button" class="inline-flex items-center justify-center gap-xs px-md py-sm rounded-md text-warm-gray hover:bg-cream hover:text-charcoal font-label text-label-lg transition-colors">
+                  <span data-i18n="skipQuestion">Skip Question</span>
+                </button>
+
+                <button id="check-answer-btn" type="button" class="w-full sm:w-auto inline-flex items-center justify-center gap-sm px-xl py-sm rounded-md bg-light-primary text-light-on-primary hover:bg-terracotta-deep font-label text-label-lg transition-colors">
+                  <span data-i18n="checkAnswer">Check Answer</span>
+                </button>
+              </div>
+            </article>
+
+          </div>
+        </main>
+      </div>
+
+      <!-- =========================================================
+           VIEW 3: FLASHCARDS
+      ========================================================== -->
+      <div id="view-flashcards" class="view-panel flex-1" hidden>
+        <main class="flex-1 px-lg lg:px-2xl py-lg lg:py-2xl mobile-main-pad overflow-y-auto">
+          <div class="max-w-3xl mx-auto flex flex-col gap-lg lg:gap-2xl">
+
+            <!-- Deck Header -->
+            <div class="flex flex-wrap items-center justify-between gap-md">
+              <div class="flex flex-col gap-xs">
+                <h1 data-i18n="flashcardsHeading" class="font-headline text-headline-md lg:text-headline-lg text-charcoal">
+                  Flashcards Deck
+                </h1>
+                <p id="flashcards-subtitle" class="font-body text-body-md text-warm-gray">
+                  Active recall cards
+                </p>
+              </div>
+              <button id="generate-deck-btn" type="button" class="inline-flex items-center justify-center gap-sm px-lg lg:px-xl py-sm rounded-md bg-light-primary text-light-on-primary hover:bg-terracotta-deep font-label text-label-md lg:text-label-lg transition-colors shrink-0">
+                <span class="material-symbols-outlined text-label-lg" aria-hidden="true">auto_awesome</span>
+                <span data-i18n="generateDeck">Generate Deck</span>
+              </button>
+            </div>
+
+            <!-- Progress & Mastery Row -->
+            <div class="flex items-center justify-between gap-md lg:gap-lg">
+              <div class="flex items-center gap-md flex-1">
+                <span id="card-progress-label" class="font-label text-label-sm lg:text-label-md text-charcoal tabular-nums shrink-0">
+                  Card 1 of 3
+                </span>
+                <div class="flex-1 h-2 rounded-full bg-warm-border overflow-hidden">
+                  <div id="card-progress-bar" class="h-full rounded-full bg-terracotta transition-all duration-200" style="width: 33%;"></div>
+                </div>
+              </div>
+              <span class="inline-flex items-center gap-xs px-md py-xs rounded-full bg-light-surface border border-warm-border text-charcoal font-label text-label-sm tabular-nums shrink-0">
+                <span class="material-symbols-outlined text-terracotta text-label-md" aria-hidden="true">verified</span>
+                <span id="mastered-label">Mastered: 0</span>
+              </span>
+            </div>
+
+            <!-- Interactive Flashcard -->
+            <article id="flashcard" class="bg-light-surface border border-warm-border rounded-xl p-xl lg:p-3xl warm-card-shadow flex flex-col justify-between gap-xl lg:gap-2xl min-h-[280px] lg:min-h-[320px] cursor-pointer">
+              <div class="flex items-center justify-between gap-sm">
+                <span id="card-side-badge" class="font-label text-label-sm text-light-on-primary-container bg-terracotta-tint border border-warm-border rounded-full px-md py-xs">
+                  Front • Concept
+                </span>
+                <span id="card-source-badge" class="font-mono text-mono-sm text-warm-gray bg-cream border border-warm-border rounded-sm px-sm py-xs">
+                  General Study
+                </span>
+              </div>
+
+              <!-- Front Content -->
+              <div id="card-front" class="flex flex-col items-center text-center gap-md py-md lg:py-lg">
+                <h2 id="card-front-text" class="font-display text-headline-lg lg:text-display-md text-charcoal text-balance max-w-xl">
+                  What is the Proton-Motive Force?
+                </h2>
+                <p class="font-body text-body-md text-warm-gray">
+                  Tap “Flip Card” to check your recall against your study source.
+                </p>
+              </div>
+
+              <!-- Back Content -->
+              <div id="card-back" class="flex flex-col items-center text-center gap-md py-md lg:py-lg" hidden>
+                <p id="card-back-text" class="font-headline text-headline-md text-charcoal max-w-xl text-pretty"></p>
+                <p id="card-back-detail" class="font-body text-body-md text-warm-gray max-w-lg text-pretty"></p>
+              </div>
+
+              <div class="flex items-center justify-center pt-md border-t border-warm-border">
+                <button id="flip-card-btn" type="button" class="inline-flex items-center justify-center gap-sm px-xl py-sm rounded-md bg-cream border border-warm-border text-charcoal hover:bg-neutral-tint font-label text-label-lg transition-colors">
+                  <span class="material-symbols-outlined text-label-lg" aria-hidden="true">flip</span>
+                  <span data-i18n="flipCard">Flip Card</span>
+                </button>
+              </div>
+            </article>
+
+            <!-- Spaced-Repetition Rating & Navigation Row -->
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-md">
+              <div class="grid grid-cols-3 sm:flex items-center gap-sm order-1 sm:order-2">
+                <button type="button" data-rate-card="review" class="py-sm px-md lg:px-lg rounded-md bg-light-surface border border-warm-border text-charcoal hover:bg-neutral-tint font-label text-label-sm lg:text-label-md transition-colors">
+                  Needs Review
+                </button>
+                <button type="button" data-rate-card="almost" class="py-sm px-md lg:px-lg rounded-md bg-terracotta-tint border border-warm-border text-light-on-primary-container hover:bg-amber-tint font-label text-label-sm lg:text-label-md transition-colors">
+                  Almost
+                </button>
+                <button type="button" id="got-it-btn" data-rate-card="mastered" class="py-sm px-md lg:px-lg rounded-md bg-light-primary text-light-on-primary hover:bg-terracotta-deep font-label text-label-sm lg:text-label-md transition-colors">
+                  Got It
+                </button>
+              </div>
+
+              <div class="flex items-center justify-between sm:contents order-2 sm:order-none">
+                <button id="prev-card-btn" type="button" class="sm:order-1 inline-flex items-center gap-xs px-md py-sm rounded-md bg-light-surface border border-warm-border text-warm-gray hover:text-charcoal font-label text-label-md transition-colors">
+                  <span class="material-symbols-outlined text-label-lg" aria-hidden="true">chevron_left</span>
+                  <span>Previous</span>
+                </button>
+
+                <button id="next-card-btn" type="button" class="sm:order-3 inline-flex items-center gap-xs px-md py-sm rounded-md bg-light-surface border border-warm-border text-warm-gray hover:text-charcoal font-label text-label-md transition-colors">
+                  <span>Next</span>
+                  <span class="material-symbols-outlined text-label-lg" aria-hidden="true">chevron_right</span>
+                </button>
+              </div>
+            </div>
+
+          </div>
+        </main>
+      </div>
+
+      <!-- =========================================================
+           VIEW 4: STUDY TECHNIQUES
+      ========================================================== -->
+      <div id="view-techniques" class="view-panel flex-1" hidden>
+        <main class="flex-1 px-lg lg:px-2xl py-lg lg:py-2xl mobile-main-pad overflow-y-auto">
+          <div class="max-w-3xl mx-auto flex flex-col gap-lg lg:gap-2xl">
+
+            <div class="flex flex-col gap-xs">
+              <h1 data-i18n="techniquesHeading" class="font-headline text-headline-md lg:text-headline-lg text-charcoal">
+                Study Techniques
+              </h1>
+              <p class="font-body text-body-md text-warm-gray">
+                Pick a guided learning method to deepen comprehension of your active document or subject.
+              </p>
+            </div>
+
+            <!-- 4 Technique Selector Cards -->
+            <div class="grid grid-cols-2 items-stretch gap-sm lg:gap-md">
+              <button type="button" data-tech="Feynman" class="tech-card h-full text-left bg-terracotta-tint border border-terracotta rounded-lg p-md lg:p-lg warm-card-shadow flex flex-col gap-xs lg:gap-sm transition-colors">
+                <span class="w-full flex items-center justify-between gap-sm">
+                  <span class="flex items-center gap-sm">
+                    <span class="material-symbols-outlined text-terracotta-deep text-headline-md shrink-0" aria-hidden="true">record_voice_over</span>
+                    <span class="font-title text-title-md text-light-on-primary-container">Feynman<span class="hidden sm:inline"> Technique</span></span>
+                  </span>
+                  <span class="tech-active-pill hidden sm:inline font-label text-label-sm text-terracotta-deep">Active</span>
+                </span>
+                <span class="block sm:hidden font-label text-label-sm text-light-on-primary-container">Teach simply</span>
+                <span class="hidden sm:block font-body text-body-md text-light-on-primary-container text-pretty">
+                  Explain a concept in plain language so AI can pinpoint gaps in your understanding.
+                </span>
+              </button>
+
+              <button type="button" data-tech="Socratic" class="tech-card h-full text-left bg-light-surface border border-warm-border rounded-lg p-md lg:p-lg hover:bg-neutral-tint warm-card-shadow flex flex-col gap-xs lg:gap-sm transition-colors">
+                <span class="w-full flex items-center justify-between gap-sm">
+                  <span class="flex items-center gap-sm">
+                    <span class="material-symbols-outlined text-terracotta text-headline-md shrink-0" aria-hidden="true">help_outline</span>
+                    <span class="font-title text-title-md text-charcoal">Socratic<span class="hidden sm:inline"> Method</span></span>
+                  </span>
+                  <span class="tech-active-pill hidden font-label text-label-sm text-terracotta-deep">Active</span>
+                </span>
+                <span class="block sm:hidden font-label text-label-sm text-warm-gray">Guided Q&amp;A</span>
+                <span class="hidden sm:block font-body text-body-md text-warm-gray text-pretty">
+                  Build reasoning step by step through guided, probing tutor questions.
+                </span>
+              </button>
+
+              <button type="button" data-tech="ELI5" class="tech-card h-full text-left bg-light-surface border border-warm-border rounded-lg p-md lg:p-lg hover:bg-neutral-tint warm-card-shadow flex flex-col gap-xs lg:gap-sm transition-colors">
+                <span class="w-full flex items-center justify-between gap-sm">
+                  <span class="flex items-center gap-sm">
+                    <span class="material-symbols-outlined text-terracotta text-headline-md shrink-0" aria-hidden="true">child_care</span>
+                    <span class="font-title text-title-md text-charcoal">ELI5</span>
+                  </span>
+                  <span class="tech-active-pill hidden font-label text-label-sm text-terracotta-deep">Active</span>
+                </span>
+                <span class="block sm:hidden font-label text-label-sm text-warm-gray">Plain analogies</span>
+                <span class="hidden sm:block font-body text-body-md text-warm-gray text-pretty">
+                  Turn dense terminology into intuitive everyday analogies and simple examples.
+                </span>
+              </button>
+
+              <button type="button" data-tech="Summary" class="tech-card h-full text-left bg-light-surface border border-warm-border rounded-lg p-md lg:p-lg hover:bg-neutral-tint warm-card-shadow flex flex-col gap-xs lg:gap-sm transition-colors">
+                <span class="w-full flex items-center justify-between gap-sm">
+                  <span class="flex items-center gap-sm">
+                    <span class="material-symbols-outlined text-terracotta text-headline-md shrink-0" aria-hidden="true">summarize</span>
+                    <span class="font-title text-title-md text-charcoal"><span class="hidden sm:inline">Smart </span>Summary</span>
+                  </span>
+                  <span class="tech-active-pill hidden font-label text-label-sm text-terracotta-deep">Active</span>
+                </span>
+                <span class="block sm:hidden font-label text-label-sm text-warm-gray">Key takeaways</span>
+                <span class="hidden sm:block font-body text-body-md text-warm-gray text-pretty">
+                  Distill chapters or uploaded PDFs into structured key takeaways and definitions.
+                </span>
+              </button>
+            </div>
+
+            <!-- Active Technique Interactive Card -->
+            <article class="bg-light-surface border border-warm-border rounded-xl p-lg lg:p-2xl warm-card-shadow flex flex-col gap-md lg:gap-lg">
+              <div class="flex flex-wrap items-center justify-between gap-sm">
+                <div class="flex items-center gap-sm">
+                  <span id="tech-card-icon" class="material-symbols-outlined text-terracotta-deep text-headline-md shrink-0" aria-hidden="true">record_voice_over</span>
+                  <h2 id="tech-card-title" class="font-headline text-title-md lg:text-headline-md text-charcoal">Feynman Technique: Teach It Simply</h2>
+                </div>
+              </div>
+
+              <p id="tech-card-prompt" class="font-body text-body-md text-warm-gray max-w-prose">
+                Explain a concept in plain language below (or leave blank to start a guided Feynman prompt):
+              </p>
+
+              <textarea id="technique-input" rows="4" aria-label="Your explanation or topic" placeholder="Write your explanation or enter a specific topic to break down..." class="w-full rounded-md border border-warm-border bg-cream p-md lg:p-lg font-body text-body-md text-charcoal placeholder:text-warm-gray focus:border-terracotta focus:ring-1 focus:ring-terracotta focus:outline-none"></textarea>
+
+              <div class="flex items-center justify-end">
+                <button id="run-technique-btn" type="button" class="w-full sm:w-auto inline-flex items-center justify-center gap-sm px-xl py-sm rounded-md bg-light-primary text-light-on-primary hover:bg-terracotta-deep font-label text-label-lg transition-colors">
+                  <span class="material-symbols-outlined text-label-lg" aria-hidden="true">auto_awesome</span>
+                  <span id="run-technique-label">Analyze My Explanation</span>
+                </button>
+              </div>
+
+              <!-- AI Technique Output / Feedback Box -->
+              <div id="technique-output" class="rounded-md bg-cream border border-warm-border p-md lg:p-lg flex flex-col gap-sm">
+                <div class="flex items-center gap-sm">
+                  <span class="material-symbols-outlined text-terracotta-deep text-title-md shrink-0" aria-hidden="true">check_circle</span>
+                  <span id="technique-output-title" class="font-title text-title-md text-charcoal">Tutor Feedback</span>
+                </div>
+                <div id="technique-output-body" class="flex flex-col gap-xs font-body text-body-md text-charcoal">
+                  <p class="text-warm-gray">Enter a concept or explanation above and click the button to start.</p>
+                </div>
+              </div>
+            </article>
+
+          </div>
+        </main>
+      </div>
+
+      <!-- =========================================================
+           VIEW 5: DOCUMENT UPLOADER
+      ========================================================== -->
+      <div id="view-uploader" class="view-panel flex-1" hidden>
+        <main class="flex-1 px-lg lg:px-2xl py-lg lg:py-2xl mobile-main-pad overflow-y-auto">
+          <div class="max-w-3xl mx-auto flex flex-col gap-lg lg:gap-2xl">
+
+            <div class="flex flex-col gap-xs">
+              <h1 data-i18n="uploaderHeading" class="font-headline text-headline-md lg:text-headline-lg text-charcoal">
+                Document Uploader &amp; Study Sources
+              </h1>
+              <p class="font-body text-body-md text-warm-gray">
+                Upload lecture PDFs, readings, or syllabi to ground Chat Tutor, Practice Quiz, and Flashcards.
+              </p>
+            </div>
+
+            <!-- Drag-and-Drop PDF Zone -->
+            <section id="pdf-dropzone" class="bg-light-surface border-2 border-dashed border-terracotta rounded-xl p-xl lg:p-3xl warm-card-shadow flex flex-col items-center text-center gap-md lg:gap-lg transition-all cursor-pointer" aria-label="PDF drag and drop upload area">
+              <div class="w-12 h-12 lg:w-14 lg:h-14 rounded-full bg-terracotta-tint border border-warm-border flex items-center justify-center">
+                <span class="material-symbols-outlined text-terracotta-deep text-headline-lg lg:text-display-md" aria-hidden="true">cloud_upload</span>
+              </div>
+              <div class="flex flex-col gap-xs">
+                <h2 class="font-headline text-title-md lg:text-headline-md text-charcoal">
+                  Drag and drop your PDF here
+                </h2>
+                <p class="font-body text-label-md lg:text-body-md text-warm-gray">
+                  Supports PDF files up to 50 MB • Or study in Open Subject Mode without a file
+                </p>
+              </div>
+              <button type="button" data-trigger-upload class="w-full sm:w-auto inline-flex items-center justify-center gap-sm px-xl py-sm rounded-md bg-light-primary text-light-on-primary hover:bg-terracotta-deep font-label text-label-lg transition-colors">
+                <span class="material-symbols-outlined text-label-lg" aria-hidden="true">upload_file</span>
+                <span>Browse PDF Files</span>
+              </button>
+            </section>
+
+            <!-- Uploaded Documents Library -->
+            <section class="bg-light-surface border border-warm-border rounded-xl p-lg lg:p-xl warm-card-shadow flex flex-col gap-md lg:gap-lg" aria-labelledby="library-heading">
+              <div class="flex items-center justify-between gap-md">
+                <h2 id="library-heading" class="font-title text-title-md text-charcoal">
+                  Your Uploaded Documents
+                </h2>
+                <span id="library-count-badge" class="font-label text-label-sm text-warm-gray tabular-nums">
+                  0 files
+                </span>
+              </div>
+
+              <div id="uploaded-docs-list" class="flex flex-col gap-sm lg:gap-md"></div>
+            </section>
+
+          </div>
+        </main>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- =========================================================
+       MOBILE STICKY BOTTOM TAB BAR (< 1024px)
+  ========================================================== -->
+  <nav class="grid lg:hidden fixed bottom-0 inset-x-0 z-30 bg-light-surface border-t border-warm-border grid-cols-5 px-xs py-xs" aria-label="Mobile study tabs">
+    <button type="button" data-nav-target="chat" aria-current="page" class="mobile-nav-btn flex flex-col items-center gap-xs py-xs rounded-sm bg-terracotta-tint text-light-on-primary-container transition-colors">
+      <span class="material-symbols-outlined text-headline-md" style="font-variation-settings: 'FILL' 1;" aria-hidden="true">forum</span>
+      <span class="font-label text-label-sm">Chat</span>
+    </button>
+
+    <button type="button" data-nav-target="quiz" class="mobile-nav-btn flex flex-col items-center gap-xs py-xs rounded-sm text-warm-gray transition-colors">
+      <span class="material-symbols-outlined text-headline-md" aria-hidden="true">quiz</span>
+      <span class="font-label text-label-sm">Quiz</span>
+    </button>
+
+    <button type="button" data-nav-target="flashcards" class="mobile-nav-btn flex flex-col items-center gap-xs py-xs rounded-sm text-warm-gray transition-colors">
+      <span class="material-symbols-outlined text-headline-md" aria-hidden="true">style</span>
+      <span class="font-label text-label-sm">Cards</span>
+    </button>
+
+    <button type="button" data-nav-target="techniques" class="mobile-nav-btn flex flex-col items-center gap-xs py-xs rounded-sm text-warm-gray transition-colors">
+      <span class="material-symbols-outlined text-headline-md" aria-hidden="true">psychology</span>
+      <span class="font-label text-label-sm">Methods</span>
+    </button>
+
+    <button type="button" data-nav-target="uploader" class="mobile-nav-btn flex flex-col items-center gap-xs py-xs rounded-sm text-warm-gray transition-colors">
+      <span class="material-symbols-outlined text-headline-md" aria-hidden="true">folder_open</span>
+      <span class="font-label text-label-sm">Docs</span>
+    </button>
+  </nav>
+
+  <!-- Google Identity Services & UI Controller -->
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
+  <script src="/static/script.js"></script>
 </body>
 </html>

@@ -1,490 +1,673 @@
 import io
+import json
 import os
+import sqlite3
+import urllib.error
+import urllib.request
 import uuid
-from pathlib import Path
-from typing import Literal, Optional
+from datetime import datetime, timezone
+from typing import List, Optional
 
 from dotenv import load_dotenv
-from fastapi import FastAPI, UploadFile, File, Form, HTTPException
+from fastapi import FastAPI, File, HTTPException, UploadFile
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, Field
-from pypdf import PdfReader
 from google import genai
 from google.genai import types
+from pydantic import BaseModel, Field
+from pypdf import PdfReader
 
-load_dotenv()
+# ==========================================
+# 1. Configuration & Paths
+# ==========================================
 
-app = FastAPI(
-    title="SmartDoc AI API",
-    description="Student Study Hub: PDF & Open-Subject Learning (Chat, Quiz, Flashcards, Study Techniques)",
-    version="1.0.0"
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+PROJECT_ROOT = os.path.dirname(BASE_DIR)
+FRONTEND_DIR = os.path.join(PROJECT_ROOT, "frontend")
+DB_PATH = os.path.join(BASE_DIR, "smartdoc.db")
+
+load_dotenv(os.path.join(BASE_DIR, ".env"))
+load_dotenv(os.path.join(PROJECT_ROOT, ".env"))
+
+GEMINI_API_KEY = (os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY") or "").strip()
+MODEL_NAME = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite").strip()
+
+client = genai.Client(api_key=GEMINI_API_KEY) if GEMINI_API_KEY else None
+
+app = FastAPI(title="SmartDoc AI", version="2.0.0")
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
 )
 
-client = genai.Client(api_key=os.getenv("GEMINI_API_KEY"))
-MODEL_NAME = "gemini-3.5-flash-lite"
+if os.path.isdir(FRONTEND_DIR):
+    app.mount("/static", StaticFiles(directory=FRONTEND_DIR), name="static")
 
-# დროებითი მეხსიერება ატვირთული PDF-ებისთვის
-DOCUMENTS_STORE: dict[str, dict] = {}
 
-FRONTEND_DIR = Path(__file__).resolve().parent.parent / "frontend"
-app.mount("/static", StaticFiles(directory=FRONTEND_DIR), name="static")
+def get_gemini_client() -> genai.Client:
+    if client is None:
+        raise HTTPException(
+            status_code=500,
+            detail="GEMINI_API_KEY is missing in your .env file.",
+        )
+    return client
 
 
 # ==========================================
-# 1. მონაცემების სტრუქტურები (Pydantic)
+# 2. SQLite Database (Documents & Chats)
 # ==========================================
 
-class ChatMessage(BaseModel):
-    role: Literal["user", "model"]
+def init_db():
+    with sqlite3.connect(DB_PATH) as conn:
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS documents (
+                id TEXT PRIMARY KEY,
+                user_id TEXT NOT NULL,
+                filename TEXT NOT NULL,
+                pages_count INTEGER NOT NULL,
+                size_label TEXT DEFAULT '',
+                content TEXT NOT NULL,
+                created_at TEXT NOT NULL
+            )
+        """)
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS chats (
+                id TEXT PRIMARY KEY,
+                user_id TEXT NOT NULL,
+                title TEXT NOT NULL,
+                subject TEXT DEFAULT '',
+                doc_id TEXT DEFAULT '',
+                doc_name TEXT DEFAULT '',
+                messages TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            )
+        """)
+        try:
+            conn.execute("ALTER TABLE chats ADD COLUMN doc_id TEXT DEFAULT ''")
+        except sqlite3.OperationalError:
+            pass
+        conn.commit()
+
+
+init_db()
+
+
+def save_document_to_db(
+    doc_id: str,
+    user_id: str,
+    filename: str,
+    pages_count: int,
+    content: str,
+    size_bytes: int = 0,
+) -> str:
+    if size_bytes >= 1024 * 1024:
+        size_label = f"{size_bytes / (1024 * 1024):.1f} MB"
+    elif size_bytes > 0:
+        size_label = f"{max(1, size_bytes // 1024)} KB"
+    else:
+        size_label = "PDF"
+
+    now = datetime.now(timezone.utc).isoformat()
+    with sqlite3.connect(DB_PATH) as conn:
+        conn.execute(
+            """
+            INSERT INTO documents (id, user_id, filename, pages_count, size_label, content, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(id) DO UPDATE SET
+                filename = excluded.filename,
+                pages_count = excluded.pages_count,
+                size_label = excluded.size_label,
+                content = excluded.content
+            """,
+            (doc_id, user_id or "guest", filename, pages_count, size_label, content, now),
+        )
+        conn.commit()
+    return size_label
+
+
+def get_document_from_db(doc_id: Optional[str]):
+    if not doc_id:
+        return None
+    with sqlite3.connect(DB_PATH) as conn:
+        conn.row_factory = sqlite3.Row
+        row = conn.execute(
+            """
+            SELECT id, user_id, filename, pages_count, size_label, content
+            FROM documents
+            WHERE id = ?
+            """,
+            (doc_id,),
+        ).fetchone()
+    return dict(row) if row else None
+
+
+def build_source_context(doc_id: Optional[str], fallback_topic: str = ""):
+    doc = get_document_from_db(doc_id)
+    if doc:
+        trimmed_text = doc["content"][:120000]
+        return doc["filename"], trimmed_text, True
+    topic = (fallback_topic or "").strip() or "General Study"
+    return topic, "", False
+
+
+# ==========================================
+# 3. Pydantic Models
+# ==========================================
+
+class GoogleAuthRequest(BaseModel):
+    access_token: str
+
+
+class HistoryItem(BaseModel):
+    role: str
     text: str
 
 
 class ChatRequest(BaseModel):
-    doc_id: Optional[str] = None          # თუ null-ია -> თავისუფალი საგნის რეჟიმი
-    subject: str = "ზოგადი სწავლა"        # მაგ: "მათემატიკა", "ბიოლოგია", "პროგრამირება"
+    doc_id: Optional[str] = None
+    subject: Optional[str] = "General Study / Any Subject"
     question: str
-    history: list[ChatMessage] = Field(default_factory=list)
+    history: List[HistoryItem] = Field(default_factory=list)
 
 
 class QuizRequest(BaseModel):
-    doc_id: Optional[str] = None          # არასავალდებულოა, თუ topic მითითებულია
-    topic: str = ""                       # მაგ: "კვადრატული განტოლებები" ან "უჯრედის აგებულება"
-    num_questions: int = Field(default=5, ge=3, le=10)
-    difficulty: Literal["easy", "medium", "hard"] = "medium"
-    language: str = "ქართული"
-
-
-class QuizQuestion(BaseModel):
-    question: str = Field(description="ტესტური კითხვა")
-    options: list[str] = Field(description="ზუსტად 4 სავარაუდო პასუხი")
-    correct_index: int = Field(description="სწორი პასუხის ინდექსი (0, 1, 2 ან 3)")
-    explanation: str = Field(description="მოკლე ახსნა, რატომ არის ეს პასუხი სწორი")
-
-
-class QuizResponse(BaseModel):
-    questions: list[QuizQuestion]
-
-
-class FlashcardRequest(BaseModel):
     doc_id: Optional[str] = None
-    topic: str = ""
-    num_cards: int = Field(default=6, ge=3, le=15)
-    language: str = "ქართული"
+    topic: Optional[str] = ""
+    num_questions: int = 5
+    difficulty: str = "medium"
+    language: str = "English"
 
 
-class Flashcard(BaseModel):
-    front: str = Field(description="წინა მხარე: ტერმინი, ცნება ან მოკლე კითხვა")
-    back: str = Field(description="უკანა მხარე: ზუსტი და მოკლე განმარტება/პასუხი")
-    hint: str = Field(description="პატარა მინიშნება გახსენებისთვის")
+class QuizQuestionSchema(BaseModel):
+    question: str
+    options: List[str]
+    correct_index: int
+    explanation: str
 
 
-class FlashcardResponse(BaseModel):
-    cards: list[Flashcard]
+class QuizResponseSchema(BaseModel):
+    questions: List[QuizQuestionSchema]
+
+
+class FlashcardsRequest(BaseModel):
+    doc_id: Optional[str] = None
+    topic: Optional[str] = ""
+    num_cards: int = 8
+    language: str = "English"
+
+
+class FlashcardSchema(BaseModel):
+    front: str
+    back: str
+    hint: str
+
+
+class FlashcardsResponseSchema(BaseModel):
+    cards: List[FlashcardSchema]
 
 
 class StudyTechniqueRequest(BaseModel):
     doc_id: Optional[str] = None
-    technique: Literal["feynman", "socratic", "eli5", "summary"]
-    topic: str = ""
-    user_input: str = ""
-    history: list[ChatMessage] = Field(default_factory=list)
-    language: str = "ქართული"
+    technique: str = "feynman"
+    topic: Optional[str] = ""
+    user_input: Optional[str] = ""
+    history: List[HistoryItem] = Field(default_factory=list)
+    language: str = "English"
+
+
+class ChatMessageItem(BaseModel):
+    role: str
+    text: str
+    source: Optional[str] = ""
+
+
+class SaveChatRequest(BaseModel):
+    chat_id: Optional[str] = None
+    user_id: str = "guest"
+    title: str
+    subject: Optional[str] = ""
+    doc_id: Optional[str] = ""
+    doc_name: Optional[str] = ""
+    messages: List[ChatMessageItem]
 
 
 # ==========================================
-# 2. დამხმარე ფუნქციები
+# 4. Google OAuth Endpoints
 # ==========================================
 
-def extract_text_from_pdf(contents: bytes) -> tuple[str, int]:
-    """კითხულობს PDF-ს RAM-იდან და აბრუნებს (ტექსტი, გვერდების_რაოდენობა)."""
-    pdf_reader = PdfReader(io.BytesIO(contents))
-    extracted_text = ""
-
-    for page in pdf_reader.pages:
-        text = page.extract_text()
-        if text:
-            extracted_text += text + "\n"
-
-    return extracted_text, len(pdf_reader.pages)
-
-
-def get_optional_document(doc_id: Optional[str]) -> Optional[dict]:
-    """თუ doc_id ცარიელია აბრუნებს None-ს (თავისუფალი რეჟიმი), თუ არსებობს — ეძებს PDF-ს."""
-    if not doc_id or not doc_id.strip():
-        return None
-
-    doc = DOCUMENTS_STORE.get(doc_id.strip())
-    if not doc:
-        raise HTTPException(
-            status_code=404,
-            detail="დოკუმენტი ვერ მოიძებნა. ატვირთეთ PDF თავიდან ან დატოვეთ doc_id ცარიელი (null)."
-        )
-    return doc
-
-
-# ==========================================
-# 3. ძირითადი Endpoint-ები
-# ==========================================
-
-@app.get("/")
-def serve_frontend():
-    return FileResponse(FRONTEND_DIR / "index.html")
-
-
-@app.get("/health")
-def health_check():
+@app.get("/auth/config")
+def get_auth_config():
     return {
-        "status": "ok",
-        "message": "SmartDoc AI Student Hub backend is running!",
-        "loaded_documents": len(DOCUMENTS_STORE)
+        "google_client_id": os.getenv("GOOGLE_CLIENT_ID", "").strip()
     }
 
+
+@app.post("/auth/google")
+def verify_google_login(payload: GoogleAuthRequest):
+    if not payload.access_token.strip():
+        raise HTTPException(status_code=400, detail="Invalid access token.")
+
+    req = urllib.request.Request(
+        "https://www.googleapis.com/oauth2/v3/userinfo",
+        headers={"Authorization": f"Bearer {payload.access_token.strip()}"},
+    )
+
+    try:
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            user_info = json.loads(resp.read().decode("utf-8"))
+    except urllib.error.HTTPError:
+        raise HTTPException(status_code=401, detail="Google authentication could not be verified.")
+    except Exception as e:
+        raise HTTPException(status_code=502, detail=f"Google server connection error: {str(e)}")
+
+    if not user_info.get("email"):
+        raise HTTPException(status_code=401, detail="Google account email not found.")
+
+    return {
+        "sub": user_info.get("sub", ""),
+        "name": user_info.get("name", user_info["email"].split("@")[0]),
+        "email": user_info["email"],
+        "picture": user_info.get("picture", ""),
+    }
+
+
+# ==========================================
+# 5. Saved Documents & Chats Endpoints
+# ==========================================
 
 @app.post("/upload-pdf")
-async def upload_pdf(file: UploadFile = File(...)):
-    if not file.filename.lower().endswith(".pdf"):
-        raise HTTPException(status_code=400, detail="მხოლოდ PDF ფაილებია დაშვებული.")
+async def upload_pdf(file: UploadFile = File(...), user_id: str = "guest"):
+    if not file.filename or not file.filename.lower().endswith(".pdf"):
+        raise HTTPException(status_code=400, detail="Please upload a valid PDF file.")
 
     contents = await file.read()
-    extracted_text, pages_count = extract_text_from_pdf(contents)
+    if not contents:
+        raise HTTPException(status_code=400, detail="The uploaded PDF file is empty.")
+
+    try:
+        reader = PdfReader(io.BytesIO(contents))
+        pages_count = len(reader.pages)
+        page_texts = []
+        for idx, page in enumerate(reader.pages, start=1):
+            text = (page.extract_text() or "").strip()
+            if text:
+                page_texts.append(f"[Page {idx}]\n{text}")
+        extracted_text = "\n\n".join(page_texts)
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=f"Could not read PDF: {str(e)}")
 
     if not extracted_text.strip():
-        raise HTTPException(status_code=400, detail="PDF ფაილიდან ტექსტის წაკითხვა ვერ მოხერხდა.")
+        raise HTTPException(
+            status_code=400,
+            detail="No selectable text could be extracted from this PDF (it may be a scanned image).",
+        )
 
-    doc_id = uuid.uuid4().hex[:8]
-    DOCUMENTS_STORE[doc_id] = {
-        "filename": file.filename,
-        "pages_count": pages_count,
-        "text": extracted_text
-    }
+    doc_id = uuid.uuid4().hex[:12]
+    size_label = save_document_to_db(
+        doc_id=doc_id,
+        user_id=user_id,
+        filename=file.filename,
+        pages_count=pages_count,
+        content=extracted_text,
+        size_bytes=len(contents),
+    )
 
     return {
         "doc_id": doc_id,
         "filename": file.filename,
         "pages_count": pages_count,
-        "extracted_text_preview": extracted_text[:500],
-        "total_characters": len(extracted_text)
+        "size_label": size_label,
     }
 
 
+@app.get("/documents")
+def list_documents(user_id: str = "guest"):
+    with sqlite3.connect(DB_PATH) as conn:
+        conn.row_factory = sqlite3.Row
+        rows = conn.execute(
+            """
+            SELECT id, filename, pages_count, size_label, created_at
+            FROM documents
+            WHERE user_id = ?
+            ORDER BY created_at DESC
+            """,
+            (user_id,),
+        ).fetchall()
+    return {
+        "documents": [
+            {
+                "id": r["id"],
+                "name": r["filename"],
+                "pages": r["pages_count"],
+                "size": r["size_label"] or "PDF",
+            }
+            for r in rows
+        ]
+    }
+
+
+@app.get("/chats")
+def list_chats(user_id: str = "guest"):
+    with sqlite3.connect(DB_PATH) as conn:
+        conn.row_factory = sqlite3.Row
+        rows = conn.execute(
+            """
+            SELECT id, title, subject, doc_id, doc_name, updated_at
+            FROM chats
+            WHERE user_id = ?
+            ORDER BY updated_at DESC
+            """,
+            (user_id,),
+        ).fetchall()
+    return {"chats": [dict(row) for row in rows]}
+
+
+@app.get("/chats/{chat_id}")
+def get_chat(chat_id: str, user_id: str = "guest"):
+    with sqlite3.connect(DB_PATH) as conn:
+        conn.row_factory = sqlite3.Row
+        row = conn.execute(
+            """
+            SELECT id, title, subject, doc_id, doc_name, messages, updated_at
+            FROM chats
+            WHERE id = ? AND user_id = ?
+            """,
+            (chat_id, user_id),
+        ).fetchone()
+    if not row:
+        raise HTTPException(status_code=404, detail="Chat not found.")
+
+    data = dict(row)
+    data["messages"] = json.loads(data["messages"])
+    data["document"] = None
+
+    if data.get("doc_id"):
+        doc = get_document_from_db(data["doc_id"])
+        if doc:
+            data["document"] = {
+                "id": doc["id"],
+                "name": doc["filename"],
+                "pages": doc["pages_count"],
+                "size": doc["size_label"] or "PDF",
+            }
+
+    return data
+
+
+@app.post("/chats/save")
+def save_chat(payload: SaveChatRequest):
+    chat_id = payload.chat_id or uuid.uuid4().hex[:12]
+    now = datetime.now(timezone.utc).isoformat()
+    messages_list = [
+        m.model_dump() if hasattr(m, "model_dump") else m.dict()
+        for m in payload.messages
+    ]
+    messages_json = json.dumps(messages_list, ensure_ascii=False)
+
+    with sqlite3.connect(DB_PATH) as conn:
+        conn.execute(
+            """
+            INSERT INTO chats (id, user_id, title, subject, doc_id, doc_name, messages, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(id) DO UPDATE SET
+                title = excluded.title,
+                subject = excluded.subject,
+                doc_id = excluded.doc_id,
+                doc_name = excluded.doc_name,
+                messages = excluded.messages,
+                updated_at = excluded.updated_at
+            """,
+            (
+                chat_id,
+                payload.user_id or "guest",
+                payload.title.strip() or "New Chat",
+                payload.subject or "",
+                payload.doc_id or "",
+                payload.doc_name or "",
+                messages_json,
+                now,
+            ),
+        )
+        conn.commit()
+
+    return {"id": chat_id, "title": payload.title.strip() or "New Chat", "updated_at": now}
+
+
+@app.delete("/chats/{chat_id}")
+def delete_chat(chat_id: str, user_id: str = "guest"):
+    with sqlite3.connect(DB_PATH) as conn:
+        conn.execute(
+            "DELETE FROM chats WHERE id = ? AND user_id = ?",
+            (chat_id, user_id),
+        )
+        conn.commit()
+    return {"deleted": True}
+
+
 # ==========================================
-# 4. ჩატი (მუშაობს PDF-ითაც და ნებისმიერ საგანზეც)
+# 6. Core AI Study Endpoints
 # ==========================================
+
+@app.get("/")
+def serve_frontend():
+    index_path = os.path.join(FRONTEND_DIR, "index.html")
+    if not os.path.exists(index_path):
+        raise HTTPException(status_code=404, detail="frontend/index.html not found.")
+    return FileResponse(index_path)
+
 
 @app.post("/chat")
-async def chat_tutor(request: ChatRequest):
-    if not request.question.strip():
-        raise HTTPException(status_code=400, detail="კითხვა არ შეიძლება იყოს ცარიელი.")
+def chat_with_tutor(req: ChatRequest):
+    if not req.question.strip():
+        raise HTTPException(status_code=400, detail="Question cannot be empty.")
 
-    doc = get_optional_document(request.doc_id)
+    ai_client = get_gemini_client()
+    source_name, doc_text, has_doc = build_source_context(req.doc_id, req.subject or "General Study")
 
-    if doc:
-        mode = "document"
-        source_label = doc["filename"]
-        system_instruction = f"""შენ ხარ SmartDoc AI — სტუდენტების სასწავლო ასისტენტი.
-უპასუხე მხოლოდ ქვემოთ მოცემულ დოკუმენტზე დაყრდნობით.
-უპასუხე გასაგებად, სტრუქტურირებულად და იმავე ენაზე, რომელზეც სტუდენტი გისვამს კითხვას.
-თუ პასუხი დოკუმენტში არ არის, პირდაპირ თქვი, რომ ეს ინფორმაცია ატვირთულ დოკუმენტში არ იძებნება.
-
-დოკუმენტის სახელი: {doc['filename']}
-დოკუმენტის ტექსტი:
-{doc['text']}"""
+    if has_doc:
+        system_instruction = (
+            "You are SmartDoc Tutor, a clear, encouraging academic tutor. "
+            "Ground your answers primarily in the provided PDF document, citing page numbers like [Page X] when relevant. "
+            "If the user asks something outside the PDF, mention that briefly and still help accurately. "
+            "Always reply in the same language the student uses (Georgian or English). "
+            "Use clean formatting with short paragraphs, bold key terms, and bullet points where helpful.\n\n"
+            f"--- DOCUMENT ({source_name}) ---\n{doc_text}"
+        )
     else:
-        mode = "open_subject"
-        source_label = request.subject
-        system_instruction = f"""შენ ხარ SmartDoc AI — მეგობრული, ჭკვიანი მასწავლებელი და სასწავლო მენტორი ყველა საგანში.
-მიმდინარე საგანი/მიმართულება: {request.subject}.
-წესები:
-- ახსენი ნებისმიერი საგნის თემა მარტივად, ნაბიჯ-ნაბიჯ და მაგალითებით.
-- თუ სტუდენტი ამოცანას ან კოდს გთხოვს, აჩვენე ამოხსნის ლოგიკა, რომ რეალურად ისწავლოს.
-- უპასუხე იმავე ენაზე, რომელზეც სტუდენტი გწერს."""
+        system_instruction = (
+            f"You are SmartDoc Tutor, a clear, encouraging academic tutor helping a student study: {source_name}. "
+            "Always reply in the same language the student uses (Georgian or English). "
+            "Use clean formatting with short paragraphs, bold key terms, and bullet points where helpful."
+        )
 
-    contents = [
-        types.Content(role=msg.role, parts=[types.Part(text=msg.text)])
-        for msg in request.history[-10:]
-    ]
-    contents.append(
-        types.Content(role="user", parts=[types.Part(text=request.question)])
-    )
+    contents: List[types.Content] = []
+    for item in req.history[-16:]:
+        if item.text and item.text.strip():
+            role = "model" if item.role == "model" else "user"
+            contents.append(types.Content(role=role, parts=[types.Part.from_text(text=item.text)]))
+    contents.append(types.Content(role="user", parts=[types.Part.from_text(text=req.question.strip())]))
 
     try:
-        response = client.models.generate_content(
+        response = ai_client.models.generate_content(
             model=MODEL_NAME,
             contents=contents,
-            config=types.GenerateContentConfig(system_instruction=system_instruction)
+            config=types.GenerateContentConfig(
+                system_instruction=system_instruction,
+                temperature=0.4,
+            ),
         )
+        answer = (response.text or "").strip()
+        if not answer:
+            raise ValueError("Empty response from Gemini.")
     except Exception as e:
-        raise HTTPException(status_code=502, detail=f"Gemini API შეცდომა: {str(e)}")
+        raise HTTPException(status_code=500, detail=f"Gemini API error: {str(e)}")
 
-    return {
-        "mode": mode,
-        "source": source_label,
-        "question": request.question,
-        "answer": response.text
-    }
+    return {"answer": answer, "source": source_name}
 
-
-# ==========================================
-# 5. ქვიზების გენერატორი (PDF ან ნებისმიერი საგანი)
-# ==========================================
 
 @app.post("/generate-quiz")
-async def generate_quiz(request: QuizRequest):
-    doc = get_optional_document(request.doc_id)
-    topic = request.topic.strip()
+def generate_quiz(req: QuizRequest):
+    ai_client = get_gemini_client()
+    count = min(15, max(3, req.num_questions))
+    source_name, doc_text, has_doc = build_source_context(req.doc_id, req.topic or "General Science")
 
-    if not doc and not topic:
-        raise HTTPException(
-            status_code=400,
-            detail="მიუთითეთ ან ატვირთული PDF-ის doc_id, ან სასწავლო თემა/საგანი (topic)."
+    if has_doc:
+        focus_note = f" Focus especially on: {req.topic}." if (req.topic or "").strip() else ""
+        prompt = (
+            f"Generate {count} multiple-choice study questions based on the document below.{focus_note}\n"
+            f"Difficulty: {req.difficulty}.\n"
+            f"Language: {req.language} (write every question, option, and explanation strictly in {req.language}).\n"
+            "Each question must have exactly 4 distinct options, a valid 0-based correct_index (0, 1, 2, or 3), "
+            "and a concise, helpful explanation.\n\n"
+            f"--- DOCUMENT ({source_name}) ---\n{doc_text}"
+        )
+    else:
+        prompt = (
+            f"Generate {count} multiple-choice study questions on the topic: '{source_name}'.\n"
+            f"Difficulty: {req.difficulty}.\n"
+            f"Language: {req.language} (write every question, option, and explanation strictly in {req.language}).\n"
+            "Each question must have exactly 4 distinct options, a valid 0-based correct_index (0, 1, 2, or 3), "
+            "and a concise, helpful explanation."
         )
 
-    difficulty_map = {
-        "easy": "მარტივი (ძირითადი ფაქტები და განმარტებები)",
-        "medium": "საშუალო (კონცეფციების გაგება და გამოყენება)",
-        "hard": "რთული (ღრმა ანალიზი და ამოცანები)"
-    }
-
-    if doc:
-        mode = "document"
-        source_label = doc["filename"]
-        focus_line = f"განსაკუთრებით გაამახვილე ყურადღება თემაზე: {topic}." if topic else ""
-        context_block = f"""დაეყრდენი მხოლოდ ქვემოთ მოცემულ დოკუმენტს. {focus_line}
-
-დოკუმენტის ტექსტი:
-{doc['text']}"""
-    else:
-        mode = "open_subject"
-        source_label = topic
-        context_block = f"შექმენი ზუსტი, აკადემიურად გამართული კითხვები თემაზე/საგანზე: {topic}."
-
-    prompt = f"""შექმენი ზუსტად {request.num_questions} ტესტური კითხვა სტუდენტისთვის.
-სირთულე: {difficulty_map[request.difficulty]}.
-ენა: {request.language}.
-
-წესები:
-- თითოეულ კითხვას ჰქონდეს ზუსტად 4 სავარაუდო პასუხი (options).
-- correct_index იყოს სწორი პასუხის ინდექსი (0, 1, 2 ან 3).
-- explanation-ში მოკლედ ახსენი, რატომ არის სწორი ეს პასუხი.
-
-{context_block}"""
-
     try:
-        response = client.models.generate_content(
+        response = ai_client.models.generate_content(
             model=MODEL_NAME,
             contents=prompt,
             config=types.GenerateContentConfig(
                 response_mime_type="application/json",
-                response_schema=QuizResponse,
-            )
+                response_schema=QuizResponseSchema,
+                temperature=0.5,
+            ),
         )
-        quiz_data = QuizResponse.model_validate_json(response.text)
+        parsed = json.loads(response.text)
+        questions = parsed.get("questions", [])
+        if not questions:
+            raise ValueError("No questions returned.")
     except Exception as e:
-        raise HTTPException(status_code=502, detail=f"ქვიზის გენერირების შეცდომა: {str(e)}")
+        raise HTTPException(status_code=500, detail=f"Quiz generation failed: {str(e)}")
 
-    return {
-        "mode": mode,
-        "source": source_label,
-        "difficulty": request.difficulty,
-        "questions": [q.model_dump() for q in quiz_data.questions]
-    }
+    return {"questions": questions, "source": source_name}
 
-
-# ==========================================
-# 6. ფლეშქარდების გენერატორი (PDF ან ნებისმიერი საგანი)
-# ==========================================
 
 @app.post("/generate-flashcards")
-async def generate_flashcards(request: FlashcardRequest):
-    doc = get_optional_document(request.doc_id)
-    topic = request.topic.strip()
+def generate_flashcards(req: FlashcardsRequest):
+    ai_client = get_gemini_client()
+    count = min(20, max(3, req.num_cards))
+    source_name, doc_text, has_doc = build_source_context(req.doc_id, req.topic or "General Science")
 
-    if not doc and not topic:
-        raise HTTPException(
-            status_code=400,
-            detail="მიუთითეთ ან ატვირთული PDF-ის doc_id, ან სასწავლო თემა/საგანი (topic)."
+    if has_doc:
+        focus_note = f" Focus especially on: {req.topic}." if (req.topic or "").strip() else ""
+        prompt = (
+            f"Create {count} active-recall study flashcards from the document below.{focus_note}\n"
+            f"Language: {req.language} (write front, back, and hint strictly in {req.language}).\n"
+            "Keep 'front' as a sharp question or key term, 'back' as a clear concise answer, "
+            "and 'hint' as a short memory nudge without giving away the full answer.\n\n"
+            f"--- DOCUMENT ({source_name}) ---\n{doc_text}"
+        )
+    else:
+        prompt = (
+            f"Create {count} active-recall study flashcards for the topic: '{source_name}'.\n"
+            f"Language: {req.language} (write front, back, and hint strictly in {req.language}).\n"
+            "Keep 'front' as a sharp question or key term, 'back' as a clear concise answer, "
+            "and 'hint' as a short memory nudge without giving away the full answer."
         )
 
-    if doc:
-        mode = "document"
-        source_label = doc["filename"]
-        focus_line = f"ფოკუსირდი თემაზე: {topic}." if topic else ""
-        context_block = f"""დაეყრდენი მხოლოდ ქვემოთ მოცემულ დოკუმენტს. {focus_line}
-
-დოკუმენტის ტექსტი:
-{doc['text']}"""
-    else:
-        mode = "open_subject"
-        source_label = topic
-        context_block = f"შექმენი ყველაზე მნიშვნელოვანი ტერმინებისა და ფაქტების ბარათები საგანზე/თემაზე: {topic}."
-
-    prompt = f"""შექმენი ზუსტად {request.num_cards} სასწავლო ფლეშქარდი სტუდენტისთვის.
-ენა: {request.language}.
-
-წესები:
-- front: მოკლე ტერმინი, ფორმულა, თარიღი ან კონკრეტული კითხვა.
-- back: მკაფიო და მოკლე განმარტება/პასუხი (1–3 წინადადება).
-- hint: მოკლე მინიშნება, რომელიც პირდაპირ პასუხს არ გაამხელს.
-
-{context_block}"""
-
     try:
-        response = client.models.generate_content(
+        response = ai_client.models.generate_content(
             model=MODEL_NAME,
             contents=prompt,
             config=types.GenerateContentConfig(
                 response_mime_type="application/json",
-                response_schema=FlashcardResponse,
-            )
+                response_schema=FlashcardsResponseSchema,
+                temperature=0.5,
+            ),
         )
-        flashcard_data = FlashcardResponse.model_validate_json(response.text)
+        parsed = json.loads(response.text)
+        cards = parsed.get("cards", [])
+        if not cards:
+            raise ValueError("No flashcards returned.")
     except Exception as e:
-        raise HTTPException(status_code=502, detail=f"ფლეშქარდების გენერირების შეცდომა: {str(e)}")
+        raise HTTPException(status_code=500, detail=f"Flashcard generation failed: {str(e)}")
 
-    return {
-        "mode": mode,
-        "source": source_label,
-        "cards": [c.model_dump() for c in flashcard_data.cards]
-    }
+    return {"cards": cards, "source": source_name}
 
-
-# ==========================================
-# 7. სწავლის ტექნიკები (ფეინმანი, სოკრატე, ELI5, კონსპექტი)
-# ==========================================
 
 @app.post("/study-technique")
-async def run_study_technique(request: StudyTechniqueRequest):
-    doc = get_optional_document(request.doc_id)
-    topic = request.topic.strip()
-
-    if not doc and not topic:
-        raise HTTPException(
-            status_code=400,
-            detail="მიუთითეთ ან ატვირთული PDF-ის doc_id, ან თემა/საგანი (topic), რომლის სწავლაც გსურთ."
-        )
-
-    topic_label = topic if topic else "დოკუმენტის მთავარი თემა"
-
-    if doc:
-        mode = "document"
-        source_label = doc["filename"]
-        grounding_block = f"""დაეყრდენი მხოლოდ ქვემოთ მოცემულ დოკუმენტს.
-
-დოკუმენტის სახელი: {doc['filename']}
-დოკუმენტის ტექსტი:
-{doc['text']}"""
-    else:
-        mode = "open_subject"
-        source_label = topic_label
-        grounding_block = f"ასწავლე აკადემიურად ზუსტი, სანდო ცოდნის მიხედვით თემაზე: {topic_label}."
+def run_study_technique(req: StudyTechniqueRequest):
+    ai_client = get_gemini_client()
+    technique = (req.technique or "feynman").lower().strip()
+    source_name, doc_text, has_doc = build_source_context(req.doc_id, req.topic or "General Study")
 
     technique_instructions = {
-        "feynman": f"""შენ ხარ ფეინმანის ტექნიკის (Feynman Technique) ინტერაქტიული მენტორი.
-ენა: {request.language}. თემა: {topic_label}.
-როგორ მუშაობ:
-1. თუ სტუდენტს ჯერ არაფერი აუხსნია, სთხოვე თავისი მარტივი სიტყვებით აგიხსნას ეს თემა ისე, თითქოს დამწყებს უხსნის.
-2. როცა სტუდენტი თავის ახსნას მოგწერს:
-   - შეაფასე სიცხადე 10-ბალიანი სკალით.
-   - აღნიშნე, რა ახსნა ზუსტად და კარგად.
-   - რბილად მიუთითე გამოტოვებულ დეტალებზე ან უზუსტობებზე.
-   - დაუსვი ერთი დამაზუსტებელი კითხვა ახსნის გასაუმჯობესებლად.""",
-
-        "socratic": f"""შენ ხარ სოკრატეს მეთოდის (Socratic Tutor) მასწავლებელი.
-ენა: {request.language}. თემა: {topic_label}.
-წესები:
-- არ მისცე სრული მზა პასუხი პირველივე ჯერზე.
-- დაუსვი თითო ჯერზე მხოლოდ ერთი მოკლე, დამაფიქრებელი კითხვა.
-- შეაქე სწორი მსჯელობა და ნაბიჯ-ნაბიჯ მიიყვანე სრულ გააზრებამდე.""",
-
-        "eli5": f"""შენ ხარ მასწავლებელი, რომელიც ELI5 (Explain Like I'm 5) მეთოდით ხსნის რთულ მასალას.
-ენა: {request.language}. თემა: {topic_label}.
-წესები:
-- ახსენი თემა მაქსიმალურად მარტივი, ყოველდღიური ენით და მოიყვანე 1-2 ნათელი ანალოგია რეალური ცხოვრებიდან.
-- რთული ტერმინები მაშინვე მარტივად განმარტე.""",
-
-        "summary": f"""შენ ხარ გამოცდისთვის მოსამზადებელი კონსპექტის შემქმნელი.
-ენა: {request.language}. თემა: {topic_label}.
-შექმენი სტრუქტურირებული სასწავლო კონსპექტი:
-1. მთავარი იდეა (2-3 წინადადებით)
-2. საკვანძო ტერმინები და განმარტებები
-3. მნიშვნელოვანი ფაქტები / ფორმულები / კანონზომიერებები
-4. სწრაფი გადასამეორებელი პუნქტები გამოცდის წინ"""
+        "feynman": (
+            "Use the Feynman Technique. If the student gave an explanation, praise what they got right, "
+            "gently pinpoint any gaps or jargon, and ask them to refine one weak spot in simpler words. "
+            "If their input is empty, pick one core concept from the source and invite them to explain it simply."
+        ),
+        "socratic": (
+            "Use the Socratic Method. Do not dump the full answer at once. Guide the student step by step "
+            "with short feedback and 1-2 targeted, thought-provoking questions that help them discover the concept themselves."
+        ),
+        "eli5": (
+            "Use ELI5 (Explain Like I'm 5). Break the concept down using warm, intuitive everyday analogies "
+            "and simple concrete examples, avoiding heavy jargon."
+        ),
+        "summary": (
+            "Create a clean, structured Smart Summary with Key Takeaways, Core Definitions, and Exam-Ready Points "
+            "using bullet points and bold terms."
+        ),
     }
 
-    system_instruction = f"""{technique_instructions[request.technique]}
+    method_prompt = technique_instructions.get(technique, technique_instructions["feynman"])
 
-{grounding_block}"""
+    system_instruction = (
+        f"You are SmartDoc Tutor. Respond strictly in {req.language}.\n"
+        f"{method_prompt}\n"
+        + (
+            f"\n--- DOCUMENT ({source_name}) ---\n{doc_text}"
+            if has_doc
+            else f"\nActive Study Subject: {source_name}"
+        )
+    )
 
-    contents = [
-        types.Content(role=msg.role, parts=[types.Part(text=msg.text)])
-        for msg in request.history[-10:]
-    ]
+    contents: List[types.Content] = []
+    for item in req.history[-12:]:
+        if item.text and item.text.strip():
+            role = "model" if item.role == "model" else "user"
+            contents.append(types.Content(role=role, parts=[types.Part.from_text(text=item.text)]))
 
-    starter_prompts = {
-        "feynman": f"დავიწყოთ ფეინმანის ტექნიკით სწავლა თემაზე: {topic_label}.",
-        "socratic": f"დავიწყოთ სოკრატეს მეთოდით სწავლა თემაზე: {topic_label}. დამისვი პირველი კითხვა.",
-        "eli5": f"ამიხსენი თემა '{topic_label}' ძალიან მარტივად (ELI5).",
-        "summary": f"შემიდგინე სასწავლო კონსპექტი თემაზე: {topic_label}."
-    }
+    user_prompt = (req.user_input or "").strip()
+    if not user_prompt:
+        user_prompt = (
+            f"Start a {technique} session for {source_name}"
+            + (f" focusing on {req.topic}." if (req.topic or "").strip() else ".")
+        )
 
-    user_message = request.user_input.strip() if request.user_input.strip() else starter_prompts[request.technique]
-    contents.append(types.Content(role="user", parts=[types.Part(text=user_message)]))
+    contents.append(types.Content(role="user", parts=[types.Part.from_text(text=user_prompt)]))
 
     try:
-        response = client.models.generate_content(
+        response = ai_client.models.generate_content(
             model=MODEL_NAME,
             contents=contents,
-            config=types.GenerateContentConfig(system_instruction=system_instruction)
+            config=types.GenerateContentConfig(
+                system_instruction=system_instruction,
+                temperature=0.5,
+            ),
         )
+        reply = (response.text or "").strip()
+        if not reply:
+            raise ValueError("Empty response from Gemini.")
     except Exception as e:
-        raise HTTPException(status_code=502, detail=f"სასწავლო ტექნიკის შეცდომა: {str(e)}")
+        raise HTTPException(status_code=500, detail=f"Study technique error: {str(e)}")
 
     return {
-        "mode": mode,
-        "source": source_label,
-        "technique": request.technique,
-        "topic": topic_label,
-        "response": response.text
-    }
-
-
-# ==========================================
-# 8. ძველი Endpoint (სანამ ახალ UI-ს მივაბამთ)
-# ==========================================
-
-@app.post("/ask-pdf")
-async def ask_pdf(
-    file: UploadFile = File(...),
-    question: str = Form(...)
-):
-    if not file.filename.lower().endswith(".pdf"):
-        raise HTTPException(status_code=400, detail="მხოლოდ PDF ფაილებია დაშვებული.")
-
-    contents = await file.read()
-    extracted_text, _ = extract_text_from_pdf(contents)
-
-    if not extracted_text.strip():
-        raise HTTPException(status_code=400, detail="PDF ფაილიდან ტექსტის წაკითხვა ვერ მოხერხდა.")
-
-    prompt = f"""შენ ხარ SmartDoc AI ასისტენტი. უპასუხე მომხმარებლის კითხვას მხოლოდ ქვემოთ მოცემულ დოკუმენტზე დაყრდნობით.
-თუ პასუხი დოკუმენტში არ არის, პირდაპირ თქვი, რომ დოკუმენტში ეს ინფორმაცია არ იძებნება.
-
-დოკუმენტის ტექსტი:
-{extracted_text}
-
-კითხვა: {question}"""
-
-    try:
-        response = client.models.generate_content(
-            model=MODEL_NAME,
-            contents=prompt,
-        )
-    except Exception as e:
-        raise HTTPException(status_code=502, detail=f"Gemini API შეცდომა: {str(e)}")
-
-    return {
-        "filename": file.filename,
-        "question": question,
-        "answer": response.text
+        "response": reply,
+        "source": source_name,
+        "technique": technique,
     }
