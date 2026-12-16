@@ -32,6 +32,7 @@ load_dotenv(os.path.join(PROJECT_ROOT, ".env"))
 
 GEMINI_API_KEY = (os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY") or "").strip()
 MODEL_NAME = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite").strip()
+MAX_UPLOAD_BYTES = 50 * 1024 * 1024  # 50 MB, matches the limit shown in the UI
 
 client = genai.Client(api_key=GEMINI_API_KEY) if GEMINI_API_KEY else None
 
@@ -130,7 +131,8 @@ def save_document_to_db(
     return size_label
 
 
-def get_document_from_db(doc_id: Optional[str]):
+def get_document_from_db(doc_id: Optional[str], user_id: Optional[str] = None):
+    """Return a document row, but only if it belongs to user_id (when given)."""
     if not doc_id:
         return None
     with sqlite3.connect(DB_PATH) as conn:
@@ -143,11 +145,15 @@ def get_document_from_db(doc_id: Optional[str]):
             """,
             (doc_id,),
         ).fetchone()
-    return dict(row) if row else None
+    if not row:
+        return None
+    if user_id is not None and row["user_id"] != (user_id or "guest"):
+        return None
+    return dict(row)
 
 
-def build_source_context(doc_id: Optional[str], fallback_topic: str = ""):
-    doc = get_document_from_db(doc_id)
+def build_source_context(doc_id: Optional[str], fallback_topic: str = "", user_id: str = "guest"):
+    doc = get_document_from_db(doc_id, user_id)
     if doc:
         trimmed_text = doc["content"][:120000]
         return doc["filename"], trimmed_text, True
@@ -169,6 +175,7 @@ class HistoryItem(BaseModel):
 
 
 class ChatRequest(BaseModel):
+    user_id: str = "guest"
     doc_id: Optional[str] = None
     subject: Optional[str] = "General Study / Any Subject"
     question: str
@@ -176,10 +183,12 @@ class ChatRequest(BaseModel):
 
 
 class QuizRequest(BaseModel):
+    user_id: str = "guest"
     doc_id: Optional[str] = None
     topic: Optional[str] = ""
     num_questions: int = 5
     difficulty: str = "medium"
+    format: str = "MCQ"  # "MCQ" = only 4-option questions, "Mixed" = MCQ + True/False
     language: str = "English"
 
 
@@ -195,6 +204,7 @@ class QuizResponseSchema(BaseModel):
 
 
 class FlashcardsRequest(BaseModel):
+    user_id: str = "guest"
     doc_id: Optional[str] = None
     topic: Optional[str] = ""
     num_cards: int = 8
@@ -212,6 +222,7 @@ class FlashcardsResponseSchema(BaseModel):
 
 
 class StudyTechniqueRequest(BaseModel):
+    user_id: str = "guest"
     doc_id: Optional[str] = None
     technique: str = "feynman"
     topic: Optional[str] = ""
@@ -288,6 +299,8 @@ async def upload_pdf(file: UploadFile = File(...), user_id: str = "guest"):
     contents = await file.read()
     if not contents:
         raise HTTPException(status_code=400, detail="The uploaded PDF file is empty.")
+    if len(contents) > MAX_UPLOAD_BYTES:
+        raise HTTPException(status_code=413, detail="PDF is too large. The maximum size is 50 MB.")
 
     try:
         reader = PdfReader(io.BytesIO(contents))
@@ -351,6 +364,25 @@ def list_documents(user_id: str = "guest"):
     }
 
 
+@app.delete("/documents/{doc_id}")
+def delete_document(doc_id: str, user_id: str = "guest"):
+    user_id = user_id or "guest"
+    with sqlite3.connect(DB_PATH) as conn:
+        cur = conn.execute(
+            "DELETE FROM documents WHERE id = ? AND user_id = ?",
+            (doc_id, user_id),
+        )
+        if cur.rowcount == 0:
+            raise HTTPException(status_code=404, detail="Document not found.")
+        # Saved chats keep their messages but no longer point at the deleted PDF.
+        conn.execute(
+            "UPDATE chats SET doc_id = '', doc_name = '' WHERE doc_id = ? AND user_id = ?",
+            (doc_id, user_id),
+        )
+        conn.commit()
+    return {"deleted": True}
+
+
 @app.get("/chats")
 def list_chats(user_id: str = "guest"):
     with sqlite3.connect(DB_PATH) as conn:
@@ -387,7 +419,7 @@ def get_chat(chat_id: str, user_id: str = "guest"):
     data["document"] = None
 
     if data.get("doc_id"):
-        doc = get_document_from_db(data["doc_id"])
+        doc = get_document_from_db(data["doc_id"], user_id)
         if doc:
             data["document"] = {
                 "id": doc["id"],
@@ -403,6 +435,17 @@ def get_chat(chat_id: str, user_id: str = "guest"):
 def save_chat(payload: SaveChatRequest):
     chat_id = payload.chat_id or uuid.uuid4().hex[:12]
     now = datetime.now(timezone.utc).isoformat()
+    user_id = payload.user_id or "guest"
+
+    doc_id = payload.doc_id or ""
+    doc_name = payload.doc_name or ""
+    if doc_id and not get_document_from_db(doc_id, user_id):
+        doc_id, doc_name = "", ""
+
+    with sqlite3.connect(DB_PATH) as conn:
+        owner = conn.execute("SELECT user_id FROM chats WHERE id = ?", (chat_id,)).fetchone()
+    if owner and owner[0] != user_id:
+        raise HTTPException(status_code=404, detail="Chat not found.")
     messages_list = [
         m.model_dump() if hasattr(m, "model_dump") else m.dict()
         for m in payload.messages
@@ -424,11 +467,11 @@ def save_chat(payload: SaveChatRequest):
             """,
             (
                 chat_id,
-                payload.user_id or "guest",
+                user_id,
                 payload.title.strip() or "New Chat",
                 payload.subject or "",
-                payload.doc_id or "",
-                payload.doc_name or "",
+                doc_id,
+                doc_name,
                 messages_json,
                 now,
             ),
@@ -461,13 +504,18 @@ def serve_frontend():
     return FileResponse(index_path)
 
 
+@app.get("/health")
+def health_check():
+    return {"status": "ok", "model": MODEL_NAME, "gemini_configured": client is not None}
+
+
 @app.post("/chat")
 def chat_with_tutor(req: ChatRequest):
     if not req.question.strip():
         raise HTTPException(status_code=400, detail="Question cannot be empty.")
 
     ai_client = get_gemini_client()
-    source_name, doc_text, has_doc = build_source_context(req.doc_id, req.subject or "General Study")
+    source_name, doc_text, has_doc = build_source_context(req.doc_id, req.subject or "General Study", req.user_id)
 
     if has_doc:
         system_instruction = (
@@ -510,29 +558,64 @@ def chat_with_tutor(req: ChatRequest):
     return {"answer": answer, "source": source_name}
 
 
+def _quiz_format_rules(quiz_format: str, language: str) -> str:
+    if (quiz_format or "").strip().lower() == "mixed":
+        return (
+            "Mix two question types (roughly half each): "
+            "(1) multiple-choice questions with exactly 4 distinct options, and "
+            f"(2) True/False statements with exactly 2 options: the words for 'True' and 'False' in {language}, "
+            "in that order. Every question needs a valid 0-based correct_index for its own options list "
+            "and a concise, helpful explanation."
+        )
+    return (
+        "Each question must have exactly 4 distinct options, a valid 0-based correct_index (0, 1, 2, or 3), "
+        "and a concise, helpful explanation."
+    )
+
+
+def _clean_quiz_questions(questions: list) -> list:
+    """Drop malformed questions so the frontend never receives a broken one."""
+    cleaned = []
+    for q in questions:
+        options = [str(o).strip() for o in (q.get("options") or []) if str(o).strip()]
+        idx = q.get("correct_index")
+        if not str(q.get("question", "")).strip():
+            continue
+        if len(options) not in (2, 4) or not isinstance(idx, int) or not 0 <= idx < len(options):
+            continue
+        cleaned.append(
+            {
+                "question": str(q["question"]).strip(),
+                "options": options,
+                "correct_index": idx,
+                "explanation": str(q.get("explanation", "")).strip(),
+            }
+        )
+    return cleaned
+
+
 @app.post("/generate-quiz")
 def generate_quiz(req: QuizRequest):
     ai_client = get_gemini_client()
     count = min(15, max(3, req.num_questions))
-    source_name, doc_text, has_doc = build_source_context(req.doc_id, req.topic or "General Science")
+    source_name, doc_text, has_doc = build_source_context(req.doc_id, req.topic or "General Science", req.user_id)
+    format_rules = _quiz_format_rules(req.format, req.language)
 
     if has_doc:
         focus_note = f" Focus especially on: {req.topic}." if (req.topic or "").strip() else ""
         prompt = (
-            f"Generate {count} multiple-choice study questions based on the document below.{focus_note}\n"
+            f"Generate {count} study questions based on the document below.{focus_note}\n"
             f"Difficulty: {req.difficulty}.\n"
             f"Language: {req.language} (write every question, option, and explanation strictly in {req.language}).\n"
-            "Each question must have exactly 4 distinct options, a valid 0-based correct_index (0, 1, 2, or 3), "
-            "and a concise, helpful explanation.\n\n"
+            f"{format_rules}\n\n"
             f"--- DOCUMENT ({source_name}) ---\n{doc_text}"
         )
     else:
         prompt = (
-            f"Generate {count} multiple-choice study questions on the topic: '{source_name}'.\n"
+            f"Generate {count} study questions on the topic: '{source_name}'.\n"
             f"Difficulty: {req.difficulty}.\n"
             f"Language: {req.language} (write every question, option, and explanation strictly in {req.language}).\n"
-            "Each question must have exactly 4 distinct options, a valid 0-based correct_index (0, 1, 2, or 3), "
-            "and a concise, helpful explanation."
+            f"{format_rules}"
         )
 
     try:
@@ -546,9 +629,9 @@ def generate_quiz(req: QuizRequest):
             ),
         )
         parsed = json.loads(response.text)
-        questions = parsed.get("questions", [])
+        questions = _clean_quiz_questions(parsed.get("questions", []))
         if not questions:
-            raise ValueError("No questions returned.")
+            raise ValueError("No valid questions returned.")
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Quiz generation failed: {str(e)}")
 
@@ -559,7 +642,7 @@ def generate_quiz(req: QuizRequest):
 def generate_flashcards(req: FlashcardsRequest):
     ai_client = get_gemini_client()
     count = min(20, max(3, req.num_cards))
-    source_name, doc_text, has_doc = build_source_context(req.doc_id, req.topic or "General Science")
+    source_name, doc_text, has_doc = build_source_context(req.doc_id, req.topic or "General Science", req.user_id)
 
     if has_doc:
         focus_note = f" Focus especially on: {req.topic}." if (req.topic or "").strip() else ""
@@ -602,7 +685,7 @@ def generate_flashcards(req: FlashcardsRequest):
 def run_study_technique(req: StudyTechniqueRequest):
     ai_client = get_gemini_client()
     technique = (req.technique or "feynman").lower().strip()
-    source_name, doc_text, has_doc = build_source_context(req.doc_id, req.topic or "General Study")
+    source_name, doc_text, has_doc = build_source_context(req.doc_id, req.topic or "General Study", req.user_id)
 
     technique_instructions = {
         "feynman": (
