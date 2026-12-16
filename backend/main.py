@@ -31,7 +31,14 @@ load_dotenv(os.path.join(BASE_DIR, ".env"))
 load_dotenv(os.path.join(PROJECT_ROOT, ".env"))
 
 GEMINI_API_KEY = (os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY") or "").strip()
-MODEL_NAME = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite").strip()
+DEFAULT_MODEL = "gemini-3.5-flash-lite"
+MODEL_NAME = (os.getenv("GEMINI_MODEL") or DEFAULT_MODEL).strip()
+
+# Backup models, tried in order when the main model is overloaded ("high demand"),
+# rate-limited or unavailable. Example .env line:
+#   GEMINI_FALLBACK_MODELS=model-two,model-three
+FALLBACK_MODELS = [m.strip() for m in os.getenv("GEMINI_FALLBACK_MODELS", "").split(",") if m.strip()]
+MODEL_CHAIN = list(dict.fromkeys([MODEL_NAME, *FALLBACK_MODELS]))
 MAX_UPLOAD_BYTES = 50 * 1024 * 1024  # 50 MB, matches the limit shown in the UI
 
 client = genai.Client(api_key=GEMINI_API_KEY) if GEMINI_API_KEY else None
@@ -57,6 +64,33 @@ def get_gemini_client() -> genai.Client:
             detail="GEMINI_API_KEY is missing in your .env file.",
         )
     return client
+
+
+# Errors that mean "this model can't answer right now, try the next one".
+_RETRYABLE_CODES = {404, 429, 500, 503, 504}
+_RETRYABLE_TEXT = ("unavailable", "overloaded", "high demand", "resource_exhausted", "not found", "deadline")
+
+
+def _is_retryable(error: Exception) -> bool:
+    code = getattr(error, "code", None) or getattr(error, "status_code", None)
+    if isinstance(code, int) and code in _RETRYABLE_CODES:
+        return True
+    message = str(error).lower()
+    return any(word in message for word in _RETRYABLE_TEXT)
+
+
+def generate_with_fallback(ai_client: genai.Client, contents, config):
+    """Call Gemini with MODEL_NAME, then each fallback model if it is busy or unavailable."""
+    last_error: Optional[Exception] = None
+    for model in MODEL_CHAIN:
+        try:
+            return ai_client.models.generate_content(model=model, contents=contents, config=config)
+        except Exception as e:
+            last_error = e
+            if not _is_retryable(e):
+                raise
+            print(f"[SmartDoc] Model '{model}' failed ({e}); trying next model...")
+    raise last_error if last_error else RuntimeError("No Gemini model configured.")
 
 
 # ==========================================
@@ -506,7 +540,7 @@ def serve_frontend():
 
 @app.get("/health")
 def health_check():
-    return {"status": "ok", "model": MODEL_NAME, "gemini_configured": client is not None}
+    return {"status": "ok", "models": MODEL_CHAIN, "gemini_configured": client is not None}
 
 
 @app.post("/chat")
@@ -541,8 +575,8 @@ def chat_with_tutor(req: ChatRequest):
     contents.append(types.Content(role="user", parts=[types.Part.from_text(text=req.question.strip())]))
 
     try:
-        response = ai_client.models.generate_content(
-            model=MODEL_NAME,
+        response = generate_with_fallback(
+            ai_client,
             contents=contents,
             config=types.GenerateContentConfig(
                 system_instruction=system_instruction,
@@ -619,8 +653,8 @@ def generate_quiz(req: QuizRequest):
         )
 
     try:
-        response = ai_client.models.generate_content(
-            model=MODEL_NAME,
+        response = generate_with_fallback(
+            ai_client,
             contents=prompt,
             config=types.GenerateContentConfig(
                 response_mime_type="application/json",
@@ -662,8 +696,8 @@ def generate_flashcards(req: FlashcardsRequest):
         )
 
     try:
-        response = ai_client.models.generate_content(
-            model=MODEL_NAME,
+        response = generate_with_fallback(
+            ai_client,
             contents=prompt,
             config=types.GenerateContentConfig(
                 response_mime_type="application/json",
@@ -735,8 +769,8 @@ def run_study_technique(req: StudyTechniqueRequest):
     contents.append(types.Content(role="user", parts=[types.Part.from_text(text=user_prompt)]))
 
     try:
-        response = ai_client.models.generate_content(
-            model=MODEL_NAME,
+        response = generate_with_fallback(
+            ai_client,
             contents=contents,
             config=types.GenerateContentConfig(
                 system_instruction=system_instruction,
