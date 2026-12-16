@@ -25,7 +25,7 @@ from pypdf import PdfReader
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 PROJECT_ROOT = os.path.dirname(BASE_DIR)
 FRONTEND_DIR = os.path.join(PROJECT_ROOT, "frontend")
-DB_PATH = os.path.join(BASE_DIR, "smartdoc.db")
+DB_PATH = os.getenv("SMARTDOC_DB_PATH") or os.path.join(BASE_DIR, "smartdoc.db")
 
 load_dotenv(os.path.join(BASE_DIR, ".env"))
 load_dotenv(os.path.join(PROJECT_ROOT, ".env"))
@@ -45,9 +45,16 @@ client = genai.Client(api_key=GEMINI_API_KEY) if GEMINI_API_KEY else None
 
 app = FastAPI(title="SmartDoc AI", version="2.0.0")
 
+# The frontend is served by this same app, so only local origins need access.
+ALLOWED_ORIGINS = [
+    o.strip()
+    for o in os.getenv("ALLOWED_ORIGINS", "http://localhost:8000,http://127.0.0.1:8000").split(",")
+    if o.strip()
+]
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=ALLOWED_ORIGINS,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
